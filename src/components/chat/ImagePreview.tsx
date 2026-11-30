@@ -1,0 +1,65 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+
+/** Shared image viewer for sent messages, the composer and the inline editor. */
+export function ImagePreview({ src, label, className, onError }: {
+  src: string; label: string; className: string; onError?: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [size, setSize] = useState({ width: 1, height: 1 })
+  const [viewport, setViewport] = useState({ width: 0, height: 0, pixelRatio: 1 })
+  const thumbnail = useRef<HTMLButtonElement>(null)
+  const [origin, setOrigin] = useState({ x: 0, y: 0, width: 1, height: 1, borderRadius: 0 })
+  const reducedMotion = useReducedMotion()
+  useEffect(() => {
+    if (!open) return
+    const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight, pixelRatio: window.devicePixelRatio || 1 })
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [open])
+  const scale = Math.min(1, Math.max(1, viewport.width - 48) / size.width, Math.max(1, viewport.height - 48) / size.height)
+  const transition = { duration: reducedMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] as const }
+  const width = size.width * scale
+  const height = size.height * scale
+  const snap = (value: number) => Math.round(value * viewport.pixelRatio) / viewport.pixelRatio
+  const collapsed = { left: origin.x - origin.width / 2, top: origin.y - origin.height / 2, width: origin.width, height: origin.height, borderRadius: origin.borderRadius }
+  // Percentage centering puts odd-sized images on half pixels. Animate the
+  // actual edges instead and settle on physical pixels, including at HiDPI.
+  const expanded = { left: snap((viewport.width - width) / 2), top: snap((viewport.height - height) / 2), width, height, borderRadius: 0 }
+  return <Dialog.Root open={open} onOpenChange={value => {
+    if (value) {
+      setViewport({ width: window.innerWidth, height: window.innerHeight, pixelRatio: window.devicePixelRatio || 1 })
+      const rect = thumbnail.current!.getBoundingClientRect()
+      setOrigin({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height, borderRadius: Number.parseFloat(getComputedStyle(thumbnail.current!).borderRadius) || 0 })
+    }
+    setOpen(value)
+  }}>
+    <Dialog.Trigger asChild>
+      <button ref={thumbnail} type="button" aria-label={`Expand ${label}`} className={`${className} block cursor-zoom-in overflow-hidden focus-visible:outline-2 focus-visible:outline-[var(--color-text-primary)]`}>
+        <img src={src} alt={label} onError={onError} onLoad={event => {
+          setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+        }} className="size-full object-cover" />
+      </button>
+    </Dialog.Trigger>
+    <Dialog.Portal forceMount>
+      <AnimatePresence>
+        {open && <>
+          <Dialog.Overlay forceMount asChild>
+            <motion.div data-image-preview-backdrop className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-[1px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={transition} onClick={() => setOpen(false)} />
+          </Dialog.Overlay>
+          <Dialog.Content forceMount asChild aria-describedby={undefined} onInteractOutside={event => {
+            // Host window chrome must remain usable without dismissing the image.
+            if (event.target instanceof Element && event.target.closest('[data-runtime-window-chrome]')) event.preventDefault()
+          }}>
+            <motion.div className="fixed z-[120] overflow-hidden outline-none" initial={reducedMotion ? expanded : collapsed} animate={expanded} exit={reducedMotion ? { opacity: 0 } : collapsed} transition={transition}>
+              <Dialog.Title className="sr-only">{label}</Dialog.Title>
+              <img src={src} alt={label} className="size-full object-cover" />
+            </motion.div>
+          </Dialog.Content>
+        </>}
+      </AnimatePresence>
+    </Dialog.Portal>
+  </Dialog.Root>
+}

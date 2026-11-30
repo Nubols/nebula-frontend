@@ -1,0 +1,212 @@
+import { EffortSlider } from './effort-slider'
+import { useModelAccent } from '#nebula/hooks/useModelAccent'
+import { useContext, useState, useEffect } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { cn } from '../../lib/utils'
+import type {
+  ModelInfo,
+  ReasoningEffort,
+  ReasoningEffortChoice,
+} from '../../lib/api'
+import { Popover, PopoverContent, PopoverTrigger } from './popover'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from './tooltip'
+import { ModelIdentity } from './runtime-metadata'
+import { ModelSelectionList } from './model-select'
+import { effortLabel } from './runtime-metadata-utils'
+
+import { ProviderConfigurationContext } from '#nebula/lib/providerConfigurationContext'
+
+export function RuntimeModelSelector({
+  models = [],
+  model = '',
+  modelOverride = null,
+  inheritedModel = '',
+  reasoningEffort = 'medium',
+  reasoningEffortOverride = null,
+  inheritedReasoningEffort = 'medium',
+  streaming = false,
+  appearance = 'compact',
+  onSwitchModel,
+  onSwitchReasoningEffort,
+}: {
+  models?: ModelInfo[]
+  model?: string
+  modelOverride?: string | null
+  inheritedModel?: string
+  reasoningEffort?: ReasoningEffort
+  reasoningEffortOverride?: ReasoningEffort | null
+  inheritedReasoningEffort?: ReasoningEffort
+  streaming?: boolean
+  appearance?: 'compact' | 'field'
+  onSwitchModel: (choice: string | 'default') => void
+  onSwitchReasoningEffort: (choice: ReasoningEffortChoice) => void
+}) {
+  const configureProvider = useContext(ProviderConfigurationContext)
+  const [runtimeOpen, setRuntimeOpen] = useState(false)
+  // Effort options follow the selected model's reasoning_efforts when the
+  // runtime advertises them; otherwise fall back to the standard levels.
+  const preferredModel = inheritedModel || model
+  const defaultModel = models.some((item) => item.slug === preferredModel)
+    ? preferredModel
+    : models[0]?.slug || ''
+  const hasModelOverride = models.some((item) => item.slug === modelOverride)
+  const selectedModel = hasModelOverride ? modelOverride! : defaultModel
+  const usingDefaultModel =
+    !hasModelOverride || modelOverride === defaultModel
+  const activeModel = models.find((m) => m.slug === selectedModel)
+  const selectedProvider = activeModel?.provider
+  const accent = useModelAccent(selectedModel, selectedProvider)
+  const effortOptions = activeModel?.reasoning_efforts?.length
+    ? activeModel.reasoning_efforts
+    : EFFORTS
+
+  // The default effort must belong to the active model's supported set. A
+  // hardcoded "medium" misrepresents models that omit it (for example
+  // deepseek-v4-flash -> low/high/max), so fall back to the model's first
+  // supported level when the inherited value is not accepted.
+  const effectiveEffort: ReasoningEffort =
+    reasoningEffortOverride !== null
+      ? reasoningEffort
+      : effortOptions.includes(inheritedReasoningEffort)
+        ? inheritedReasoningEffort
+        : ((effortOptions[0] as ReasoningEffort | undefined) ??
+          inheritedReasoningEffort)
+
+  const [draftEffort, setDraftEffort] =
+    useState<ReasoningEffort>(effectiveEffort)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDraftEffort(effectiveEffort), 0)
+    return () => window.clearTimeout(timer)
+  }, [effectiveEffort])
+  useEffect(() => {
+    if (draftEffort === effectiveEffort || !onSwitchReasoningEffort) return
+    const timer = window.setTimeout(
+      () => onSwitchReasoningEffort(draftEffort),
+      120,
+    )
+    return () => window.clearTimeout(timer)
+  }, [draftEffort, effectiveEffort, onSwitchReasoningEffort])
+  useEffect(() => {
+    if (!streaming) return
+    const timer = window.setTimeout(() => setRuntimeOpen(false), 0)
+    return () => window.clearTimeout(timer)
+  }, [streaming])
+  if (models.length === 0) {
+    return (
+      <a
+        href="#settings/providers"
+        onClick={(event) => {
+          if (!configureProvider) return
+          event.preventDefault()
+          configureProvider()
+        }}
+        className={cn(
+          'inline-flex items-center text-[12px] text-[var(--color-text-muted)] underline underline-offset-4 transition-colors hover:text-[var(--color-text-primary)]',
+          appearance === 'field'
+            ? 'ui-border-control h-[var(--control-height-field)] w-full rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3'
+            : 'h-7 px-2',
+        )}
+      >
+        Configure your provider
+      </a>
+    )
+  }
+  return (
+    <TooltipProvider>
+      {' '}
+      <Popover modal open={runtimeOpen} onOpenChange={setRuntimeOpen}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                disabled={streaming || !selectedModel}
+                aria-label={`Model and reasoning: ${selectedModel}, ${effortLabel(effectiveEffort)}`}
+                className={cn(
+                  appearance === 'field'
+                    ? 'flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-control)] px-2.5 text-left text-[12px] text-[var(--color-text-primary)] outline-none transition-colors hover:bg-[var(--color-surface-control-hover)] focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1 disabled:opacity-40'
+                    : 'flex h-7 max-w-52 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium sm:px-2.5 text-white/60 transition-colors duration-150 hover:bg-white/[0.06] hover:text-white/90 disabled:opacity-40',
+                  runtimeOpen && appearance === 'compact' && 'bg-white/[0.06] text-white/90',
+                )}
+              >
+                <ModelIdentity
+                  model={selectedModel}
+                  name={activeModel?.display_name}
+                  provider={selectedProvider}
+                  effort={effectiveEffort}
+                  className={appearance === 'field' ? 'min-w-0 flex-1' : '[&>span:not(:first-child)]:hidden sm:[&>span:not(:first-child)]:inline'}
+                />
+                <ChevronDown
+                  size={11}
+                  className={cn(
+                    'shrink-0 transition-transform duration-150',
+                    appearance === 'compact' && 'hidden sm:block',
+                    runtimeOpen && 'rotate-180',
+                  )}
+                />
+              </button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            Select model and reasoning effort
+          </TooltipContent>
+        </Tooltip>
+
+        <PopoverContent
+          side="top"
+          align="start"
+          className="w-72 max-w-[calc(100vw-1rem)] p-0"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          <div className="px-3 pt-3">
+            <ModelSelectionList
+              models={models}
+              defaultModel={defaultModel}
+              value={usingDefaultModel ? null : modelOverride}
+              onChange={onSwitchModel}
+            />
+          </div>
+
+          <div className="px-3 pb-3 pt-3">
+            <div className="flex items-center justify-between">
+              <div className="text-[12px] font-medium text-white/75">
+                {reasoningEffortOverride === null
+                  ? effortOptions.includes(inheritedReasoningEffort)
+                    ? `Default · ${effortLabel(inheritedReasoningEffort)}`
+                    : effortLabel(effectiveEffort)
+                  : effortLabel(reasoningEffort)}
+              </div>
+              {reasoningEffortOverride !== null &&
+                effortOptions.includes(inheritedReasoningEffort) && (
+                  <button
+                    type="button"
+                    onClick={() => onSwitchReasoningEffort('default')}
+                    className="rounded-md px-1.5 py-1 text-[11px] text-white/40 transition-colors hover:bg-white/[0.05] hover:text-white/70"
+                  >
+                    Use default
+                  </button>
+                )}
+            </div>
+            <EffortSlider
+              options={effortOptions as ReasoningEffort[]}
+              value={draftEffort}
+              onChange={setDraftEffort}
+              label="Reasoning effort"
+              valueText={effortLabel(effectiveEffort)}
+              accent={accent}
+              className="mt-2"
+            />
+          </div>
+        </PopoverContent>
+      </Popover>
+    </TooltipProvider>
+  )
+}
+const EFFORTS: ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh']

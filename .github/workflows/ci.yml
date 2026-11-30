@@ -1,0 +1,31 @@
+name: CI
+
+# Hosted jobs run only when explicitly requested.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.3.10 }
+      - run: bun install --frozen-lockfile
+      - run: bun audit --audit-level=high
+      - run: bun test
+      - run: bun run build
+      - run: bun scripts/test-consumer.ts
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

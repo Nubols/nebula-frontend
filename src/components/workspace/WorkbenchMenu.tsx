@@ -1,0 +1,303 @@
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { FileDiff, Folder, List, PanelLeft, Terminal } from 'lucide-react'
+import { cn } from '#nebula/lib/utils'
+import { desktopSidebarExpandButtonClassName, IconButton, mobileSidebarToggleButtonClassName } from '#nebula/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
+import { useBorderPreference } from '#nebula/theme/theme'
+
+export type WorkbenchView = 'system-prompt' | 'terminal' | 'review' | 'files'
+
+const workbenchItems: Array<{
+  id: WorkbenchView
+  label: string
+  icon: typeof List
+}> = [
+  { id: 'system-prompt', label: 'System prompt', icon: List },
+  { id: 'terminal', label: 'Terminal', icon: Terminal },
+  { id: 'review', label: 'Review', icon: FileDiff },
+  { id: 'files', label: 'Files', icon: Folder },
+]
+
+const MIN_WIDTH = 240
+const MAX_VIEWPORT_FRACTION = 0.7
+const DEFAULT_WIDTH = 420
+const WIDTH_KEY = 'nebula.workbench.width'
+const MOBILE_QUERY = '(max-width: 879px)'
+
+function isMobile() {
+  return typeof window !== 'undefined' && window.matchMedia?.(MOBILE_QUERY).matches
+}
+
+function maxWidth() {
+  if (typeof window === 'undefined') return DEFAULT_WIDTH
+  const navigationWidth = document.querySelector('[data-navigation-sidebar]')?.getBoundingClientRect().width ?? 240
+  return Math.max(MIN_WIDTH, Math.min(window.innerWidth * MAX_VIEWPORT_FRACTION, window.innerWidth - navigationWidth - 320))
+}
+
+function clampWidth(value: number) {
+  return Math.min(Math.max(value, MIN_WIDTH), maxWidth())
+}
+
+export function WorkbenchMenu({
+  open,
+  onOpenChange,
+  tabs,
+  activeView,
+  onSelect,
+  onSelectTab,
+  overShader,
+  hideToggle = false,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  tabs: WorkbenchView[]
+  activeView: WorkbenchView | null
+  onSelect: (view: WorkbenchView) => void
+  onSelectTab: (view: WorkbenchView | null) => void
+  overShader: boolean
+  hideToggle?: boolean
+  children?: ReactNode
+}) {
+  const [mobile, setMobile] = useState(isMobile)
+  const [width, setWidth] = useState(() => {
+    if (typeof window === 'undefined') return DEFAULT_WIDTH
+    const stored = Number.parseFloat(window.localStorage.getItem(WIDTH_KEY) ?? '')
+    return clampWidth(Number.isFinite(stored) ? stored : DEFAULT_WIDTH)
+  })
+  const [resizing, setResizing] = useState(false)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const resizeActive = useRef(false)
+  const start = useRef({ pointerX: 0, width })
+  const liveWidth = useRef(width)
+  const reduceMotion = useReducedMotion()
+  const { enabled: bordersEnabled } = useBorderPreference()
+
+  useEffect(() => {
+    const media = window.matchMedia(MOBILE_QUERY)
+    const update = (event: MediaQueryListEvent | MediaQueryList) => setMobile(event.matches)
+    update(media)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    window.localStorage.setItem(WIDTH_KEY, String(width))
+  }, [width])
+
+  useEffect(() => {
+    const resize = () => setWidth(current => clampWidth(current))
+    const navigation = document.querySelector('[data-navigation-sidebar]')
+    const observer = new ResizeObserver(resize)
+    if (navigation) observer.observe(navigation)
+    window.addEventListener('resize', resize)
+    return () => { observer.disconnect(); window.removeEventListener('resize', resize) }
+  }, [])
+
+  useEffect(() => {
+    if (!mobile || !open) return
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') onOpenChange(false)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [mobile, open, onOpenChange])
+
+  useEffect(() => {
+    if (!resizing) return
+    const previousCursor = document.body.style.cursor
+    const previousUserSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      document.body.style.cursor = previousCursor
+      document.body.style.userSelect = previousUserSelect
+    }
+  }, [resizing])
+
+  const updateWidth = (next: number) => setWidth(clampWidth(next))
+  const handleResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!open || mobile || event.button !== 0) return
+    event.preventDefault()
+    start.current = { pointerX: event.clientX, width }
+    liveWidth.current = width
+    resizeActive.current = true
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setResizing(true)
+  }
+  const handleResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeActive.current) return
+    const next = clampWidth(start.current.width + start.current.pointerX - event.clientX)
+    liveWidth.current = next
+    panelRef.current?.style.setProperty('width', `${next}px`)
+    panelRef.current?.style.setProperty('--workbench-content-width', `${next}px`)
+  }
+  const finishResize = (event?: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizeActive.current) return
+    if (event?.type === 'pointerup') {
+      liveWidth.current = clampWidth(start.current.width + start.current.pointerX - event.clientX)
+    }
+    resizeActive.current = false
+    panelRef.current?.style.setProperty('width', `${liveWidth.current}px`)
+    panelRef.current?.style.setProperty('--workbench-content-width', `${liveWidth.current}px`)
+    if (event?.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setWidth(liveWidth.current)
+    setResizing(false)
+  }
+  const handleResizeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 48 : 16
+    if (event.key === 'ArrowLeft') updateWidth(width + step)
+    else if (event.key === 'ArrowRight') updateWidth(width - step)
+    else if (event.key === 'Home') updateWidth(MIN_WIDTH)
+    else if (event.key === 'End') updateWidth(maxWidth())
+    else return
+    event.preventDefault()
+  }
+
+  return (
+    <>
+      {mobile && open && (
+        <button
+          type="button"
+          aria-label="Close workspace tools"
+          onClick={() => onOpenChange(false)}
+          className="absolute inset-0 z-40 cursor-default bg-black/45 backdrop-blur-[1px]"
+        />
+      )}
+      {!hideToggle && <IconButton
+        label={open ? 'Close workspace tools' : 'Open workspace tools'}
+        title="Workspace tools"
+        aria-expanded={open}
+        aria-controls="workspace-tools-sidebar"
+        variant="ghost"
+        onClick={() => onOpenChange(!open)}
+        className={cn(
+          mobile ? mobileSidebarToggleButtonClassName : desktopSidebarExpandButtonClassName,
+          'absolute right-2 top-[calc(var(--desktop-titlebar-height,0px)+0.5rem)] z-[70] border-0 bg-[var(--color-surface-sidebar)] text-[var(--color-text-muted)] hover:!bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
+        )}
+      >
+        <PanelLeft size={mobile ? 18 : 14} className="rotate-180" />
+      </IconButton>}
+
+      <div
+        ref={panelRef}
+        data-workbench-panel
+        className={cn(
+          'relative h-full flex-shrink-0',
+          mobile ? 'fixed inset-y-0 right-0 z-50' : 'relative z-[1]',
+        )}
+        style={{
+          width: mobile ? (open ? '100vw' : 0) : (open ? width : 0),
+          '--workbench-content-width': mobile ? '100vw' : `${width}px`,
+          transition: resizing ? 'none' : 'width 260ms cubic-bezier(0.4,0,0.2,1)',
+        } as CSSProperties}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-300 ease-out"
+          style={{
+            boxShadow: 'var(--shadow-sidebar-right)',
+            opacity: overShader ? 1 : 0,
+          }}
+        />
+        <div className="relative z-10 h-full w-full overflow-hidden">
+          <motion.aside
+            id="workspace-tools-sidebar"
+            aria-label="Workspace tools"
+            initial={false}
+            animate={{ x: open ? 0 : 14 }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className={cn(
+              'relative flex h-full w-full flex-col overflow-hidden border-l bg-[var(--color-surface-sidebar)] text-[var(--color-text-primary)] transition-colors duration-[var(--motion-duration-fast)]',
+              bordersEnabled ? 'border-l-[var(--color-border-subtle)]' : 'border-l-transparent',
+            )}
+            style={{ width: 'var(--workbench-content-width)', flexShrink: 0 }}
+          >
+          <>
+              <div className="relative shrink-0 bg-[var(--color-surface-sidebar)] pt-[var(--desktop-titlebar-height,0px)]">
+                <div data-tauri-drag-region aria-hidden="true" className="absolute inset-x-0 top-0 h-[var(--desktop-titlebar-height,0px)]" />
+                <div className={cn('flex h-12 min-w-0 items-center gap-1 px-2', !hideToggle && 'pr-14')}>
+                {/* One icon per tool. Clicking opens it; clicking the open one
+                    returns to the tool list, keeping its state (terminals). The
+                    list itself shows the same tools, so the icons wait until one is open. */}
+                <TooltipProvider delayDuration={400}>
+                  <div role="toolbar" hidden={activeView === null} aria-label="Workspace tools" className="flex h-full min-w-0 flex-1 items-center gap-0.5">
+                    {workbenchItems.map(({ id, label, icon: Icon }) => {
+                      const selected = id === activeView
+                      return (
+                        <Tooltip key={id}>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={label}
+                              aria-pressed={selected}
+                              onClick={() => (selected ? onSelectTab(null) : onSelect(id))}
+                              className={cn(
+                                'workbench-tab-focus grid size-8 shrink-0 place-items-center rounded-lg transition-colors',
+                                selected
+                                  ? 'bg-[var(--color-surface-tab-selected)] text-[var(--color-text-primary)]'
+                                  : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
+                              )}
+                            >
+                              <Icon size={15} />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom">{label}</TooltipContent>
+                        </Tooltip>
+                      )
+                    })}
+                  </div>
+                </TooltipProvider>
+                </div>
+              </div>
+              <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+                <div className={cn('absolute inset-0', activeView === null && 'invisible pointer-events-none')}>
+                  {children}
+                </div>
+                {activeView === null && (
+                  <nav aria-label="Workspace tools" className="m-auto w-[min(30rem,calc(100%-2rem))] space-y-1">
+                    {workbenchItems.map(({ id, label, icon: Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-current={tabs.includes(id) ? 'page' : undefined}
+                        onClick={() => onSelect(id)}
+                        className="flex h-10 w-full items-center gap-2.5 rounded-lg bg-[var(--color-surface-panel)] px-3 text-left text-[12px] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+                      >
+                        <Icon size={14} className="shrink-0 text-[var(--color-text-muted)]" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </nav>
+                )}
+              </div>
+          </>
+          </motion.aside>
+          {open && !mobile && (
+            <div
+              role="separator"
+              aria-label="Resize workspace tools sidebar"
+              aria-orientation="vertical"
+              aria-valuemin={MIN_WIDTH}
+              aria-valuemax={maxWidth()}
+              aria-valuenow={Math.round(width)}
+              tabIndex={0}
+              className="workbench-resize-handle"
+              data-resizing={resizing ? 'true' : 'false'}
+              onPointerDown={handleResizeStart}
+              onPointerMove={handleResizeMove}
+              onPointerUp={finishResize}
+              onPointerCancel={finishResize}
+              onLostPointerCapture={() => finishResize()}
+              onDoubleClick={() => updateWidth(DEFAULT_WIDTH)}
+              onKeyDown={handleResizeKeyDown}
+            />
+          )}
+        </div>
+      </div>
+    </>
+  )
+}

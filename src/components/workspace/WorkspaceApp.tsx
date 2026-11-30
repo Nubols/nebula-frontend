@@ -1,0 +1,880 @@
+import { SettingsPage } from '#nebula/components/ui/settings-layout'
+import { PlanUsagePanel } from './PlanUsagePanel'
+import { PLAN_PROVIDERS } from './planUsage'
+import { ModelSourceIcon } from '#nebula/components/ui/model-icon'
+import type { HoverMenuItem } from '#nebula/components/ui/hover-menu'
+import { lazy, Suspense, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
+import { Bot, Cpu, Gauge, Palette, PlugZap, Settings, Settings2 } from 'lucide-react'
+import { Sidebar } from '#nebula/components/layout/Sidebar'
+import { ChatPanel } from '#nebula/components/layout/ChatPanel'
+import { WorkbenchMenu, type WorkbenchView } from '#nebula/components/workspace/WorkbenchMenu'
+import { AgentsView } from '#nebula/components/layout/AgentsView'
+import { ConnectionsView } from '#nebula/components/layout/ConnectionsView'
+import { SearchView } from '#nebula/components/layout/SearchView'
+import { ProviderSettings, type ProviderSettingsProps } from '#nebula/components/workspace/ProviderSettings'
+import { AppearanceSettings } from '#nebula/components/workspace/AppearanceSettings'
+import { WelcomeSetup } from './WelcomeSetup'
+import { ProviderConfigurationContext } from '#nebula/lib/providerConfigurationContext'
+import { getRuntimeHostServices } from '../../runtime/hostServices'
+import { LocalSettings } from './LocalSettings'
+import { EMPTY_PROFILE, readLocalProfile, saveLocalProfile, type LocalProfile } from '../../lib/localProfile'
+import { SettingsShell, type SettingsSection } from '#nebula/components/workspace/SettingsShell'
+import { useChats } from '#nebula/hooks/useChats'
+import { useChat, type ChatMessage } from '#nebula/hooks/useChat'
+import { fetchChat, forkChat } from '#nebula/lib/api'
+import { configureRuntimeTransport, fetchAgents, fetchMcps, fetchModels, fetchSession, setSessionAgent, setSessionCwd, setSessionModel, setSessionReasoningEffort, setSessionSecurityMode, type AgentInfo, type McpInfo, type ModelInfo, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nebula/lib/api'
+import type { ReviewChangeSelectionRequest } from '#nebula/lib/turnWorkspaceChanges'
+import { workspaceRefreshRevision } from '#nebula/lib/reviewTurns'
+import { createHttpRuntimeTransport, type RuntimeTransport } from '#nebula/runtime/transport'
+
+const WorkspaceWorkbench = lazy(() => import('#nebula/components/workspace/Workbench')
+  .then(module => ({ default: module.WorkspaceWorkbench })))
+const EMPTY_NAVIGATION: RuntimeNavigationItem[] = []
+
+function generateChatName() {
+  const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().slice(0, 8)
+    : Math.random().toString(16).slice(2, 10)
+  return `chat-${Date.now()}-${suffix}`
+}
+
+function inheritedEffort(agents: AgentInfo[], agentName: string | null): ReasoningEffort {
+  const selected = agents.find(agent => agent.name === (agentName ?? 'Default'))
+  const globalDefault = agents.find(agent => agent.name === 'Default')
+  return selected?.reasoning_effort ?? globalDefault?.reasoning_effort ?? 'medium'
+}
+
+function inheritedModel(agents: AgentInfo[], agentName: string | null): string {
+  const selected = agents.find(agent => agent.name === (agentName ?? 'Default'))
+  const globalDefault = agents.find(agent => agent.name === 'Default')
+  return selected?.model ?? globalDefault?.model ?? ''
+}
+
+type ExplicitSecurityMode = Exclude<SecurityMode, 'default'>
+
+function inheritedSecurityMode(agents: AgentInfo[], agentName: string | null): SecurityMode {
+  const selected = agents.find(agent => agent.name === (agentName ?? 'Default'))
+  const globalDefault = agents.find(agent => agent.name === 'Default')
+  return selected?.security_mode ?? globalDefault?.security_mode ?? 'default'
+}
+
+function sessionSecurityOverride(session: SessionInfo): ExplicitSecurityMode | null {
+  if (session.security_mode_override !== undefined)
+    return session.security_mode_override
+  // Compatibility with runtimes predating security_mode_override. Those
+  // exposed only the effective value, so preserve a non-default selection.
+  return session.security_mode === 'default' ? null : session.security_mode
+}
+
+export interface RuntimeNavigationItem {
+  id: string
+  label: string
+  icon: ReactNode
+  active?: boolean
+  /** Whether this host-owned view exposes the shared Nebula shader. */
+  background?: 'shader' | 'plain'
+  /** Keep host-owned content mounted while another workspace view is active. */
+  keepMounted?: boolean
+  /** Show this host view in the workspace workbench menu instead of the left navigation. */
+  rightPanel?: boolean
+  onSelect: () => void
+  /**
+   * Optional host-owned view rendered inside the shared runtime shell.
+   * Runtime navigation and sessions remain owned by RuntimeWorkspace.
+   */
+  content?: ReactNode | ((controls: { close: () => void; active: boolean; openChat: (name: string) => void; newChat: () => void }) => ReactNode)
+}
+
+/**
+ * An account menu entry. Hosts add their own (Desktop: Updates; Cloud:
+ * organizations, log out). An entry acts on click, or opens a `submenu` or
+ * `panel` to the right on hover.
+ */
+export type RuntimeIdentityMenuItem = HoverMenuItem
+
+export type RuntimeWorkspaceView = 'sessions' | 'agents' | 'connections' | 'search'
+
+export interface RuntimeSettingsSection extends SettingsSection {
+  content: ReactNode
+}
+
+export interface RuntimeWorkspaceProps {
+  providerHostServices?: ProviderSettingsProps['providerHostServices']
+  /** Runtime storage location; does not change authentication or permissions. */
+  environment?: 'local' | 'remote'
+  /** Host-scoped browser preferences. Credentials never belong in this storage. */
+  profileStorage?: Pick<Storage, 'getItem' | 'setItem'>
+  /** Host-owned settings alongside the built-in runtime controls. */
+  additionalSettingsSections?: RuntimeSettingsSection[]
+  /** Initial settings surface for controlled hosts and previews. */
+  initialSettingsSection?: string
+  enableWelcome?: boolean
+  transport?: RuntimeTransport
+  /** @deprecated Prefer an explicit transport. Kept for standalone embedders. */
+  runtimeBaseUrl?: string
+  /** Increment after host-managed credentials or catalogs change. */
+  catalogRevision?: number
+  brandLabel?: string
+  identityLabel?: string
+  identityInitial?: string
+  identityMenuItems?: RuntimeIdentityMenuItem[]
+  onBrandSelect?: () => void
+  externalNavigation?: RuntimeNavigationItem[]
+  /** Initial view used by deterministic previews and controlled embedders. */
+  initialView?: RuntimeWorkspaceView
+  /** Initial session used by deterministic previews and controlled embedders. */
+  initialChat?: string | null
+  /** Open the agent configuration surface on first render. */
+  initialAgentBuilder?: boolean
+  /** Open the delete confirmation for this session on first render. */
+  initialDeleteChat?: string | null
+  /** Initial workbench surface used by deterministic previews. */
+  initialWorkbenchView?: WorkbenchView | null
+  /** Let the host hide its page shader while the workspace is on an opaque view. */
+  onBackgroundVisibilityChange?: (visible: boolean) => void
+  /** Host title bar can render the workbench toggle instead of the in-panel button. */
+  onWorkspaceToolsChange?: (controls: { open: boolean; toggle: () => void } | null) => void
+}
+
+export default function WorkspaceApp({
+  providerHostServices,
+  enableWelcome = false,
+  environment = 'local',
+  profileStorage,
+  additionalSettingsSections = [],
+  initialSettingsSection,
+  transport,
+  runtimeBaseUrl,
+  catalogRevision = 0,
+  brandLabel = 'Nebula',
+  identityLabel = 'Local workspace',
+  identityInitial = 'L',
+  identityMenuItems = [],
+  onBrandSelect,
+  externalNavigation = EMPTY_NAVIGATION,
+  initialView = 'sessions',
+  initialChat = null,
+  initialAgentBuilder = false,
+  initialDeleteChat = null,
+  initialWorkbenchView = null,
+  onBackgroundVisibilityChange,
+  onWorkspaceToolsChange,
+}: RuntimeWorkspaceProps) {
+  const validWorkbenchViews: WorkbenchView[] = ['system-prompt', 'terminal', 'review', 'files']
+  const initialWorkbench = validWorkbenchViews.includes(initialWorkbenchView as WorkbenchView)
+    ? initialWorkbenchView as WorkbenchView
+    : null
+  const activeTransport = useMemo(
+    () => transport ?? createHttpRuntimeTransport(runtimeBaseUrl ?? '/api'),
+    [transport, runtimeBaseUrl],
+  )
+  configureRuntimeTransport(activeTransport)
+  const preferences = profileStorage ?? getRuntimeHostServices().preferences
+  const [profile, setProfile] = useState<LocalProfile>(() => {
+    try { return readLocalProfile(preferences) } catch { return { ...EMPTY_PROFILE } }
+  })
+  const [welcomeOpen, setWelcomeOpen] = useState(() => enableWelcome && !profile.welcomeComplete)
+
+  const { chats, refresh: refreshChats, remove, removeMany, add, toggleHooks } = useChats()
+  const [activeChat, setActiveChat]       = useState<string | null>(initialChat)
+  const [selectedAgent, setSelectedAgent] = useState<string | null>(null)
+  const [sessionSecurityMode, setSecurityMode]   = useState<SecurityMode>('default')
+  const [securityModeOverride, setSecurityModeOverride] = useState<ExplicitSecurityMode | null>(null)
+  const [sessionInfo, setSessionInfo]     = useState<SessionInfo | null>(null)
+  const [pendingCwd, setPendingCwd]       = useState(profile.workspace)
+  const [sessionReasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(profile.defaultEffort ?? 'medium')
+  const [reasoningEffortOverride, setReasoningEffortOverride] = useState<ReasoningEffort | null>(profile.defaultEffort)
+  const [sessionModel, setModel]                   = useState(profile.defaultModel)
+  const [modelOverride, setModelOverride]   = useState<string | null>(profile.defaultModel || null)
+  const [models, setModels]                 = useState<ModelInfo[]>([])
+  const [connectedProviders, setConnectedProviders] = useState<string[]>([])
+  const [agents, setAgents]               = useState<AgentInfo[]>([])
+  const [mcps, setMcps]                   = useState<McpInfo[]>([])
+  const [activeView, setActiveView]       = useState<RuntimeWorkspaceView>(initialView)
+  const [activeExternalView, setActiveExternalView] = useState<string | null>(null)
+  const [activeWorkbenchView, setActiveWorkbenchView] = useState<WorkbenchView | null>(initialWorkbench)
+  const [workbenchTabs, setWorkbenchTabs] = useState<WorkbenchView[]>(() => initialWorkbench ? [initialWorkbench] : [])
+  const [workbenchOpen, setWorkbenchOpen] = useState(Boolean(initialWorkbench))
+  const [reviewSelectionRequest, setReviewSelectionRequest] = useState<ReviewChangeSelectionRequest | null>(null)
+  const [mountedExternalViews, setMountedExternalViews] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const [settingsOpen, setSettingsOpen] = useState(Boolean(initialSettingsSection))
+  const [settingsSection, setSettingsSection] = useState(initialSettingsSection ?? 'providers')
+  const [workspaceEntered, setWorkspaceEntered] = useState(false)
+  const newChatRef = useRef<string | null>(null)
+  const reviewSelectionRequestIdRef = useRef(0)
+  const activeChatRef = useRef(activeChat)
+  useLayoutEffect(() => { activeChatRef.current = activeChat }, [activeChat])
+
+  const handleCommandResult = useCallback((name: string, command: string) => {
+    if (command !== 'security' || activeChatRef.current !== name) return
+    void fetchSession(name).then(session => {
+      if (activeChatRef.current !== name) return
+      setSessionInfo(session)
+      setSecurityMode(session.security_mode ?? 'default')
+      setSecurityModeOverride(sessionSecurityOverride(session))
+    }).catch(() => { /* keep the last known mode while offline */ })
+  }, [])
+
+  const activeRun = chats.find(chat => chat.name === activeChat)?.run ?? null
+  const activeChatSession = chats.find(chat => chat.name === activeChat) ?? null
+  const { messages, loading, streaming, busy, queue, pendingInput, send, abort, respond, steerQueued, takeBackQueued } = useChat(activeChat, activeRun, handleCommandResult)
+  const reviewRevision = workspaceRefreshRevision(messages)
+
+  const refreshAgents = useCallback(async () => {
+    try { setAgents(await fetchAgents()) } catch { /* keep the last known catalog */ }
+  }, [])
+
+  const refreshMcps = useCallback(async () => {
+    try { setMcps(await fetchMcps()) } catch { /* keep the last known catalog */ }
+  }, [])
+
+  const refreshModels = useCallback(async () => {
+    try {
+      const catalog = await fetchModels()
+      const configured = catalog.providers
+        ? new Set(catalog.providers.filter(provider => provider.configured).map(provider => provider.id))
+        : null
+      setConnectedProviders(configured ? [...configured] : [])
+      setModels(catalog.models.filter(model => !configured || !model.provider || configured.has(model.provider)))
+      setAgents(current => current.map(agent => agent.name === 'Default' && !agent.model
+        ? { ...agent, model: catalog.default_model }
+        : agent))
+    } catch { /* keep the last known catalog */ }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void fetchAgents().then(next => { if (active) setAgents(next) }).catch(() => {})
+    void fetchMcps().then(next => { if (active) setMcps(next) }).catch(() => {})
+    void fetchModels().then(catalog => {
+      if (!active) return
+      const configured = catalog.providers
+        ? new Set(catalog.providers.filter(provider => provider.configured).map(provider => provider.id))
+        : null
+      setConnectedProviders(configured ? [...configured] : [])
+      setModels(catalog.models.filter(model => !configured || !model.provider || configured.has(model.provider)))
+      setAgents(current => current.map(agent => agent.name === 'Default' && !agent.model
+        ? { ...agent, model: catalog.default_model } : agent))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [catalogRevision])
+
+  const reasoningEffort = !activeChat && reasoningEffortOverride === null
+    ? inheritedEffort(agents, selectedAgent) : sessionReasoningEffort
+  const model = !activeChat && modelOverride === null
+    ? inheritedModel(agents, selectedAgent) : sessionModel
+  const securityMode = !activeChat && securityModeOverride === null
+    ? inheritedSecurityMode(agents, selectedAgent) : sessionSecurityMode
+
+  useEffect(() => {
+    if (!activeChat) return
+    if (newChatRef.current === activeChat) {
+      newChatRef.current = null
+      return
+    }
+    let active = true
+    void fetchSession(activeChat)
+      .then(session => {
+        if (!active) return
+        setSessionInfo(session)
+        setSelectedAgent(session.agent ?? null)
+        setPendingCwd(session.cwd ?? session.workspace_root ?? '.')
+        setSecurityMode(session.security_mode ?? 'default')
+        setSecurityModeOverride(sessionSecurityOverride(session))
+        setReasoningEffort(session.reasoning_effort ?? 'medium')
+        setReasoningEffortOverride(session.reasoning_effort_override ?? null)
+        setModel(session.model)
+        setModelOverride(session.model_override ?? null)
+      })
+      .catch(() => { /* keep the last selected mode while offline */ })
+    return () => { active = false }
+  }, [activeChat])
+
+  // ── Navigation ────────────────────────────────────────────────────────────────
+
+  const handleNew = useCallback(() => {
+    setActiveExternalView(null)
+    setActiveView('sessions')
+    setActiveChat(null)
+    setSelectedAgent(null)
+    setSecurityMode(inheritedSecurityMode(agents, null))
+    setSecurityModeOverride(null)
+    setSessionInfo(null)
+    setPendingCwd(profile.workspace)
+    setReasoningEffortOverride(profile.defaultEffort)
+    setReasoningEffort(profile.defaultEffort ?? inheritedEffort(agents, null))
+    setModelOverride(profile.defaultModel || null)
+    setModel(profile.defaultModel || inheritedModel(agents, null))
+  }, [agents, profile])
+
+  const handleSelect = useCallback((name: string) => {
+    setActiveExternalView(null)
+    newChatRef.current = null
+    const selected = chats.find(chat => chat.name === name)
+    setActiveView('sessions')
+    setActiveChat(name)
+    setSelectedAgent(selected?.agent ?? null)
+    setSessionInfo(null)
+    setPendingCwd(selected?.cwd ?? selected?.workspace_root ?? '.')
+  }, [chats])
+
+  const handleNewInProject = useCallback((path: string) => {
+    handleNew()
+    setPendingCwd(path)
+  }, [handleNew])
+
+  const handleForkMessage = useCallback(async (message: ChatMessage) => {
+    if (!activeChat) return
+    const history = await fetchChat(activeChat)
+    const content = message.forkContent ?? message.blocks.filter(block => block.type === 'text').map(block => block.content).join('\n\n')
+    const selected = message.historyEndIndex !== undefined
+      ? history.find(entry => entry.history_end_index === message.historyEndIndex && entry.role === 'assistant' && entry.content === content && entry.created_at_ms === (message.forkCreatedAtMs ?? message.createdAtMs))
+      : [...history].reverse().find(entry => entry.role === 'assistant' && entry.content === content)
+    if (!selected || selected.history_end_index === undefined) throw new Error('This reply is not saved yet. Try again when the turn finishes.')
+    const name = await forkChat(activeChat, selected.history_end_index, selected.history_revision)
+    await refreshChats()
+    handleSelect(name)
+  }, [activeChat, refreshChats, handleSelect])
+
+  const handleEditMessage = useCallback(async (message: ChatMessage, content: string) => {
+    const original = message.blocks.filter(block => block.type === 'text').map(block => block.content).join('\n\n')
+    if (message.historyStartIndex === undefined) throw new Error('Wait until this message is saved before editing it.')
+    await send(content, undefined, undefined, undefined, undefined, undefined, original,
+      { index: message.historyStartIndex, createdAtMs: message.createdAtMs, requestId: message.requestId })
+  }, [send])
+
+  const handleDelete = useCallback(async (name: string) => {
+    // Navigate before waiting for deletion and the sidebar refresh. Otherwise
+    // completion can also close a different chat selected during the request.
+    if (activeChat === name) handleNew()
+    await remove(name)
+  }, [remove, activeChat, handleNew])
+
+  const handleDeleteProject = useCallback(async (names: string[]) => {
+    if (activeChat && names.includes(activeChat)) handleNew()
+    await removeMany(names)
+  }, [removeMany, activeChat, handleNew])
+
+  // ── Agent selector ────────────────────────────────────────────────────────────
+
+  const handleSwitchAgent = useCallback(async (agentName: string | null) => {
+    setSelectedAgent(agentName)
+    if (activeChat) {
+      await setSessionAgent(activeChat, agentName)
+      add(activeChat, agentName ?? undefined)
+      const session = await fetchSession(activeChat)
+      setSessionInfo(session)
+      setSecurityMode(session.security_mode ?? inheritedSecurityMode(agents, agentName))
+      setSecurityModeOverride(sessionSecurityOverride(session))
+      if (reasoningEffortOverride === null)
+        setReasoningEffort(session.reasoning_effort ?? inheritedEffort(agents, agentName))
+      if (modelOverride === null)
+        setModel(session.model ?? inheritedModel(agents, agentName))
+    } else if (reasoningEffortOverride === null) {
+      setReasoningEffort(inheritedEffort(agents, agentName))
+    }
+    if (!activeChat && (modelOverride === null || modelOverride === profile.defaultModel)) {
+      const preferred = agentName ? null : profile.defaultModel || null
+      setModelOverride(preferred)
+      setModel(preferred ?? inheritedModel(agents, agentName))
+    }
+    if (!activeChat && securityModeOverride === null)
+      setSecurityMode(inheritedSecurityMode(agents, agentName))
+    if (!activeChat && reasoningEffortOverride === profile.defaultEffort) {
+      setReasoningEffortOverride(agentName ? null : profile.defaultEffort)
+      setReasoningEffort(agentName ? inheritedEffort(agents, agentName) : profile.defaultEffort ?? inheritedEffort(agents, null))
+    }
+  }, [activeChat, add, agents, reasoningEffortOverride, modelOverride, securityModeOverride, profile.defaultModel, profile.defaultEffort])
+
+  const handleSwitchSecurityMode = useCallback((mode: SecurityMode) => {
+    const previous = securityMode
+    const previousOverride = securityModeOverride
+    const nextOverride = mode === 'default' ? null : mode
+    setSecurityModeOverride(nextOverride)
+    setSecurityMode(nextOverride ?? inheritedSecurityMode(agents, selectedAgent))
+    if (activeChat) {
+      void setSessionSecurityMode(activeChat, mode)
+        .then(session => {
+          setSessionInfo(session)
+          setSecurityMode(session.security_mode)
+          setSecurityModeOverride(sessionSecurityOverride(session))
+        })
+        .catch(() => {
+          setSecurityMode(previous)
+          setSecurityModeOverride(previousOverride)
+        })
+    }
+  }, [activeChat, agents, securityMode, securityModeOverride, selectedAgent])
+
+  const handleSwitchCwd = useCallback(async (path: string) => {
+    const normalized = path.trim() || '.'
+    if (!activeChat) {
+      setPendingCwd(normalized)
+      return
+    }
+    const session = await setSessionCwd(activeChat, normalized)
+    setSessionInfo(session)
+    setPendingCwd(session.cwd ?? normalized)
+    await refreshChats()
+  }, [activeChat, refreshChats])
+
+  const handleSwitchReasoningEffort = useCallback((choice: ReasoningEffortChoice) => {
+    const previousEffort = reasoningEffort
+    const previousOverride = reasoningEffortOverride
+    const nextOverride = choice === 'default' ? null : choice
+    setReasoningEffortOverride(nextOverride)
+    setReasoningEffort(nextOverride ?? inheritedEffort(agents, selectedAgent))
+    if (activeChat) {
+      void setSessionReasoningEffort(activeChat, choice)
+        .then(session => {
+          setReasoningEffort(session.reasoning_effort)
+          setReasoningEffortOverride(session.reasoning_effort_override ?? null)
+        })
+        .catch(() => {
+          setReasoningEffort(previousEffort)
+          setReasoningEffortOverride(previousOverride)
+        })
+    }
+  }, [activeChat, agents, reasoningEffort, reasoningEffortOverride, selectedAgent])
+
+  const handleSwitchModel = useCallback((choice: string | 'default') => {
+    const previousModel = model
+    const previousOverride = modelOverride
+    const nextOverride = choice === 'default' ? null : choice
+    const nextSlug = nextOverride ?? inheritedModel(agents, selectedAgent)
+    setModelOverride(nextOverride)
+    setModel(nextSlug)
+
+    // Clamp the reasoning effort to the new model's supported set so a value
+    // like "max" is not sent to a model that only accepts low/medium/high.
+    if (reasoningEffortOverride !== null) {
+      const nextEfforts = models.find(m => m.slug === nextSlug)?.reasoning_efforts
+      if (nextEfforts && !nextEfforts.includes(reasoningEffortOverride)) {
+        setReasoningEffortOverride(null)
+        setReasoningEffort(inheritedEffort(agents, selectedAgent))
+        if (activeChat) {
+          void setSessionReasoningEffort(activeChat, 'default').catch(() => {})
+        }
+      }
+    }
+
+    if (activeChat) {
+      void setSessionModel(activeChat, choice)
+        .then(session => {
+          setModel(session.model)
+          setModelOverride(session.model_override ?? null)
+        })
+        .catch(() => {
+          setModel(previousModel)
+          setModelOverride(previousOverride)
+        })
+    }
+  }, [activeChat, agents, model, modelOverride, models, reasoningEffortOverride, selectedAgent])
+
+  const handleShowAgents = useCallback(() => {
+    setActiveExternalView(null)
+    setActiveWorkbenchView(null)
+    setWorkbenchOpen(false)
+    setActiveView('agents')
+    setActiveChat(null)
+    setSelectedAgent(null)
+  }, [])
+
+  const handleShowConnections = useCallback(() => {
+    setActiveExternalView(null)
+    setActiveWorkbenchView(null)
+    setWorkbenchOpen(false)
+    setActiveView('connections')
+    setActiveChat(null)
+    setSelectedAgent(null)
+  }, [])
+
+  const handleShowSettings = useCallback(() => {
+    setSettingsSection('general')
+    setSettingsOpen(true)
+  }, [])
+  const handleConfigureProvider = useCallback(() => {
+    setWelcomeOpen(false)
+    setSettingsSection('providers')
+    setSettingsOpen(true)
+  }, [])
+
+  // The account menu: usage per subscription, providers and settings, then the host's own entries.
+  const accountMenuItems = useMemo<RuntimeIdentityMenuItem[]>(() => {
+    const plans = PLAN_PROVIDERS.filter(plan => connectedProviders.includes(plan.id))
+    const builtIn: RuntimeIdentityMenuItem[] = [
+      ...(plans.length > 0 ? [{
+        label: 'Usage',
+        icon: <Gauge size={14} />,
+        submenu: plans.map(plan => ({
+          label: plan.name,
+          icon: <ModelSourceIcon model={plan.id} provider={plan.id} />,
+          panel: <PlanUsagePanel provider={plan.id} name={plan.name} />,
+        })),
+      }] : []),
+      { label: 'Providers', icon: <PlugZap size={14} />, onSelect: handleConfigureProvider },
+      { label: 'Settings', icon: <Settings size={14} />, onSelect: handleShowSettings },
+    ]
+    const hostItems = identityMenuItems.filter(item => item.label.toLowerCase() !== 'settings')
+    return [...builtIn, ...hostItems.map((item, index) => index === 0 ? { ...item, separated: true } : item)]
+  }, [connectedProviders, handleConfigureProvider, handleShowSettings, identityMenuItems])
+
+  const updateProfile = useCallback((next: LocalProfile) => {
+    saveLocalProfile(preferences, next)
+    setProfile(next)
+    if (!activeChat) {
+      setPendingCwd(next.workspace)
+      setModelOverride(next.defaultModel || null)
+      setModel(next.defaultModel || inheritedModel(agents, selectedAgent))
+      setReasoningEffortOverride(next.defaultEffort)
+      setReasoningEffort(next.defaultEffort ?? inheritedEffort(agents, selectedAgent))
+    }
+  }, [activeChat, agents, selectedAgent, preferences])
+
+  const settingsSections: SettingsSection[] = [
+    { id: 'general', label: 'General', group: 'Runtime', icon: <Settings2 size={15} /> },
+    { id: 'providers', label: 'Providers', group: 'Runtime', icon: <PlugZap size={15} /> },
+    { id: 'models', label: 'Models', group: 'Runtime', icon: <Bot size={15} /> },
+    { id: 'workspace', label: 'Workspace', group: 'Workspace', icon: <Cpu size={15} /> },
+    { id: 'appearance', label: 'Appearance', group: 'Personalize', icon: <Palette size={15} /> },
+    ...additionalSettingsSections.filter(section => !['general', 'providers', 'models', 'workspace', 'appearance'].includes(section.id)),
+  ]
+
+  // ── Send ──────────────────────────────────────────────────────────────────────
+
+  const handleSend = useCallback(async (text: string) => {
+    if (!activeChat) {
+      const name = generateChatName()
+      let initialSession: SessionInfo | undefined
+      if (pendingCwd !== '.') {
+        initialSession = await setSessionCwd(name, pendingCwd)
+        setSessionInfo(initialSession)
+      }
+      newChatRef.current = name
+      add(name, selectedAgent ?? undefined, initialSession && {
+        cwd: initialSession.cwd,
+        workspace_root: initialSession.workspace_root,
+        cwd_updated_at_ms: initialSession.cwd_updated_at_ms,
+      })
+      setActiveChat(name)
+      return send(text, name, selectedAgent ?? undefined, securityModeOverride ?? undefined,
+        reasoningEffortOverride ?? undefined, modelOverride ?? undefined)
+    }
+    return send(text)
+  }, [activeChat, add, send, selectedAgent, securityModeOverride, reasoningEffortOverride, modelOverride, pendingCwd])
+
+  const handleConfigurerSend = useCallback((text: string, files?: File[]) => {
+    if (!activeChat) {
+      const name = generateChatName()
+      newChatRef.current = name
+      add(name, 'configurer')
+      setActiveChat(name)
+      setSelectedAgent('configurer')
+      send(text, name, 'configurer', securityModeOverride ?? undefined,
+        reasoningEffortOverride ?? undefined, modelOverride ?? undefined)
+    } else {
+      send(text, undefined, 'configurer')
+    }
+    void files
+  }, [activeChat, add, send, securityModeOverride, reasoningEffortOverride, modelOverride])
+
+  const selectedExternalView = externalNavigation.find(
+    item => !item.rightPanel && item.id === activeExternalView && item.content !== undefined,
+  )
+  const reduceMotion = useReducedMotion()
+  const externalViews = externalNavigation.filter(
+    item => !item.rightPanel && item.content !== undefined,
+  )
+  const rightPanelItems = useMemo(
+    () => externalNavigation.filter(item => item.rightPanel && item.content !== undefined),
+    [externalNavigation],
+  )
+  const terminalItem = rightPanelItems.find(item => item.id === 'terminal')
+  const runtimeNavigation = externalNavigation.filter(item => !item.rightPanel).map(item => ({
+    ...item,
+    active: item.id === activeExternalView
+      || (activeExternalView === null && item.active),
+    onSelect: () => {
+      if (item.content !== undefined) {
+        setActiveWorkbenchView(null)
+        setWorkbenchOpen(false)
+        setActiveExternalView(item.id)
+        if (item.keepMounted) {
+          setMountedExternalViews(current => {
+            if (current.has(item.id)) return current
+            const next = new Set(current)
+            next.add(item.id)
+            return next
+          })
+        }
+      }
+      item.onSelect()
+    },
+  }))
+  const closeExternalView = useCallback(() => {
+    setActiveExternalView(null)
+  }, [])
+  const closeWorkbench = useCallback(() => setWorkbenchOpen(false), [])
+  const selectWorkbench = useCallback((view: WorkbenchView) => {
+    setActiveExternalView(null)
+    setActiveWorkbenchView(view)
+    setWorkbenchTabs(current => current.includes(view) ? current : [...current, view])
+    setWorkbenchOpen(true)
+    const item = rightPanelItems.find(candidate => candidate.id === view)
+    item?.onSelect()
+  }, [rightPanelItems])
+  const openReviewChange = useCallback((changeId: string) => {
+    if (!activeChat) return
+    setReviewSelectionRequest({
+      chatName: activeChat,
+      changeId,
+      requestId: ++reviewSelectionRequestIdRef.current,
+    })
+    selectWorkbench('review')
+  }, [activeChat, selectWorkbench])
+  const acknowledgeReviewSelection = useCallback((requestId: number) => {
+    setReviewSelectionRequest(current => current?.requestId === requestId ? null : current)
+  }, [])
+  const selectWorkbenchTab = useCallback((view: WorkbenchView | null) => {
+    setActiveWorkbenchView(view)
+  }, [])
+  const sidebarOverShader = selectedExternalView
+    ? selectedExternalView.background === 'shader'
+    : activeView !== 'search' && (activeView !== 'sessions' || activeChat === null)
+
+  const toggleWorkspaceTools = useCallback(() => setWorkbenchOpen(value => !value), [])
+  useEffect(() => {
+    onWorkspaceToolsChange?.(!welcomeOpen && activeView === 'sessions' && !selectedExternalView
+      ? { open: workbenchOpen, toggle: toggleWorkspaceTools } : null)
+  }, [onWorkspaceToolsChange, activeView, selectedExternalView, workbenchOpen, toggleWorkspaceTools, welcomeOpen])
+
+  useLayoutEffect(() => {
+    onBackgroundVisibilityChange?.(welcomeOpen || sidebarOverShader)
+  }, [onBackgroundVisibilityChange, sidebarOverShader, welcomeOpen])
+
+  return (
+    <ProviderConfigurationContext.Provider value={handleConfigureProvider}>
+    <div className="relative z-[2] flex h-[var(--runtime-viewport-height,100dvh)] w-full overflow-hidden bg-transparent">
+      <div data-runtime-layout aria-hidden={welcomeOpen || undefined} inert={welcomeOpen} className="relative flex h-full w-full" style={{ zIndex: 1, visibility: welcomeOpen ? 'hidden' : undefined }}>
+        <Sidebar
+          chats={chats}
+          activeChat={activeExternalView === null ? activeChat : null}
+          onSelect={handleSelect}
+          onNew={handleNew}
+          onNewInProject={handleNewInProject}
+          onDelete={handleDelete}
+          onDeleteProject={handleDeleteProject}
+          onToggleHooks={toggleHooks}
+          activeView={activeExternalView === null ? activeView : null}
+          onAgents={handleShowAgents}
+          onConnections={handleShowConnections}
+          onSearch={() => { setActiveExternalView(null); setActiveWorkbenchView(null); setWorkbenchOpen(false); setActiveView('search') }}
+          onSettings={handleShowSettings}
+          brandLabel={brandLabel}
+          identityLabel={enableWelcome && environment === 'local' && profile.name ? profile.name : identityLabel}
+          identityInitial={enableWelcome && environment === 'local' && profile.name ? profile.name.charAt(0).toUpperCase() : identityInitial}
+          identityMenuItems={accountMenuItems}
+          onBrandSelect={onBrandSelect}
+          externalNavigation={runtimeNavigation}
+          initialDeleteChat={initialDeleteChat}
+          overShader={sidebarOverShader}
+        />
+
+        <LayoutGroup id="workspace-chat-input">
+          {/* Content scrolls through the transparent caption; only scrollbar
+              tracks and the initial content position reserve its height. */}
+          <div data-workbench-open={workbenchOpen && activeView === 'sessions' && !selectedExternalView} className="runtime-main-pane relative flex h-full min-w-[min(20rem,100%)] flex-1">
+          <div data-tauri-drag-region aria-hidden="true" className="absolute inset-x-0 top-0 z-50 h-[var(--desktop-titlebar-height,0px)]" />
+          {externalViews.map(item => {
+            const active = item.id === activeExternalView
+            if (!active && !mountedExternalViews.has(item.id)) return null
+            return (
+              <div
+                key={item.id}
+                className={active ? 'contents' : 'hidden'}
+                aria-hidden={!active}
+              >
+                <ExternalViewContent content={item.content} close={closeExternalView}
+                  active={active} openChat={handleSelect} newChat={handleNew} />
+              </div>
+            )
+          })}
+          {!selectedExternalView && (activeView === 'agents' ? (
+            <AgentsView
+              onFork={handleForkMessage} onEdit={handleEditMessage}
+              initialCreating={initialAgentBuilder}
+              agents={agents}
+              mcps={mcps}
+              chatName={activeChat}
+              messages={messages}
+              loading={loading}
+              streaming={streaming}
+              pendingInput={pendingInput}
+              onSend={handleConfigurerSend}
+              onAbort={abort}
+              onRespond={respond}
+              onRefreshAgents={refreshAgents}
+              reasoningEffort={reasoningEffort}
+              reasoningEffortOverride={reasoningEffortOverride}
+              inheritedReasoningEffort={inheritedEffort(agents, 'configurer')}
+              onSwitchReasoningEffort={handleSwitchReasoningEffort}
+              models={models}
+              model={model}
+              modelOverride={modelOverride}
+              inheritedModel={inheritedModel(agents, 'configurer')}
+              onSwitchModel={handleSwitchModel}
+            />
+          ) : activeView === 'search' ? (
+            <SearchView onSelectChat={handleSelect} onNewChat={handleNew} revision={chats.map(chat => `${chat.name}:${chat.display_name}:${chat.cwd}:${chat.cwd_updated_at_ms}`).join('\n')} />
+          ) : activeView === 'connections' ? (
+            <ConnectionsView mcps={mcps} onRefresh={refreshMcps} />
+          ) : (
+            <ChatPanel
+              onFork={handleForkMessage}
+              onEdit={handleEditMessage}
+              chatName={activeChat}
+              messages={messages}
+              loading={loading}
+              streaming={streaming}
+              busy={busy}
+              queue={queue}
+              onSteerQueued={steerQueued}
+              onTakeBackQueued={takeBackQueued}
+              pendingInput={pendingInput}
+              session={sessionInfo}
+              agents={agents}
+              pendingAgent={selectedAgent}
+              onSend={handleSend}
+              onAbort={abort}
+              onRespond={respond}
+              onSwitchAgent={handleSwitchAgent}
+              securityMode={securityMode}
+              securityModeOverride={securityModeOverride}
+              onSwitchSecurityMode={handleSwitchSecurityMode}
+              cwd={pendingCwd}
+              workspaceRoot={sessionInfo?.workspace_root ?? activeChatSession?.workspace_root}
+              onSwitchCwd={handleSwitchCwd}
+              reasoningEffort={reasoningEffort}
+              reasoningEffortOverride={reasoningEffortOverride}
+              inheritedReasoningEffort={inheritedEffort(agents, selectedAgent)}
+              onSwitchReasoningEffort={handleSwitchReasoningEffort}
+              models={models}
+              model={model}
+              modelOverride={modelOverride}
+              inheritedModel={inheritedModel(agents, selectedAgent)}
+              onSwitchModel={handleSwitchModel}
+              initialEntrance={!workspaceEntered}
+              onEntranceComplete={() => setWorkspaceEntered(true)}
+              onOpenReviewChange={openReviewChange}
+            />
+          ))}
+          </div>
+          {activeView === 'sessions' && !selectedExternalView && (
+            <WorkbenchMenu
+              open={workbenchOpen}
+              onOpenChange={setWorkbenchOpen}
+              tabs={workbenchTabs}
+              activeView={activeWorkbenchView}
+              onSelect={selectWorkbench}
+              onSelectTab={selectWorkbenchTab}
+              overShader={sidebarOverShader}
+              hideToggle={Boolean(onWorkspaceToolsChange)}
+            >
+              {workbenchTabs.map(view => (
+                <div key={view} aria-hidden={activeWorkbenchView !== view} className={activeWorkbenchView === view ? 'absolute inset-0 flex' : 'hidden'}>
+                  <Suspense fallback={<div className="flex min-h-0 min-w-0 flex-1 items-center justify-center text-xs text-[var(--color-text-muted)]">Loading workspace tool…</div>}>
+                    <WorkspaceWorkbench
+                      view={view}
+                      active={workbenchOpen && activeWorkbenchView === view}
+                      chatName={activeChat ?? ''}
+                      reviewRevision={reviewRevision}
+                      cwd={sessionInfo?.cwd ?? activeChatSession?.cwd ?? pendingCwd}
+                      workspaceRoot={sessionInfo?.workspace_root ?? activeChatSession?.workspace_root}
+                      reviewSelectionRequest={reviewSelectionRequest}
+                      onReviewSelectionHandled={acknowledgeReviewSelection}
+                      terminalContent={terminalItem && view === 'terminal'
+                        ? typeof terminalItem.content === 'function'
+                          ? controls => (terminalItem.content as Exclude<typeof terminalItem.content, ReactNode>)({ ...controls, openChat: handleSelect, newChat: handleNew })
+                          : terminalItem.content
+                        : undefined}
+                      onClose={closeWorkbench}
+                    />
+                  </Suspense>
+                </div>
+              ))}
+            </WorkbenchMenu>
+          )}
+        </LayoutGroup>
+      </div>
+
+      <AnimatePresence>
+        {settingsOpen && (
+          <motion.div
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-2 backdrop-blur-sm sm:p-5"
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+            onMouseDown={event => {
+              if (event.target === event.currentTarget) setSettingsOpen(false)
+            }}
+          >
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.985 }}
+              transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full max-w-5xl"
+            >
+              <SettingsShell
+                sections={settingsSections}
+                activeSection={settingsSection}
+                onSectionChange={setSettingsSection}
+                onClose={() => setSettingsOpen(false)}
+              >
+                {additionalSettingsSections.some(section => section.id === settingsSection && !['general', 'providers', 'models', 'workspace', 'appearance'].includes(section.id)) ? (
+                  additionalSettingsSections.find(section => section.id === settingsSection)?.content
+                ) : settingsSection === 'providers' ? (
+                  <SettingsPage title="Providers" description="Sign-ins and keys stay in this runtime; the app only sees whether each provider is connected.">
+                    <ProviderSettings
+                      transport={activeTransport}
+                      environment={environment}
+                      providerHostServices={providerHostServices}
+                      onProviderConnected={refreshModels}
+                    />
+                  </SettingsPage>
+                ) : settingsSection === 'appearance' ? (
+                  <AppearanceSettings />
+                ) : (
+                  <LocalSettings key={settingsSection} environment={environment} section={settingsSection} profile={profile} models={models}
+                    runtimeModel={inheritedModel(agents, null) || models[0]?.slug || ''} runtimeEffort={inheritedEffort(agents, null)}
+                    workspace={sessionInfo?.cwd ?? pendingCwd} onSave={updateProfile}
+                    onWelcome={enableWelcome ? () => { setSettingsOpen(false); setWelcomeOpen(true) } : undefined} />
+                )}
+              </SettingsShell>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {welcomeOpen && <WelcomeSetup environment={environment} providerHostServices={providerHostServices} profile={profile} transport={activeTransport} models={models}
+        runtimeModel={inheritedModel(agents, null) || models[0]?.slug || ''} runtimeEffort={inheritedEffort(agents, null)}
+        onRefreshModels={refreshModels} onComplete={next => { updateProfile(next); setWelcomeOpen(false) }} />}
+
+    </div>
+    </ProviderConfigurationContext.Provider>
+  )
+}
+
+function ExternalViewContent({ content, ...controls }: {
+  content: RuntimeNavigationItem['content']
+  close: () => void
+  active: boolean
+  openChat: (name: string) => void
+  newChat: () => void
+}) {
+  return typeof content === 'function' ? content(controls) : content
+}

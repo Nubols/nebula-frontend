@@ -1,0 +1,141 @@
+import { expect, test } from 'bun:test'
+import {
+  createMockRuntimePreview,
+  createMockRuntimeTransport,
+  mockRuntimeBaselineScenarios,
+  mockRuntimePreviewChat,
+  mockRuntimePreviewModes,
+  mockRuntimePreviewViewports,
+} from '../src/runtime/mockRuntime'
+
+test('mock runtime provides deterministic workspace catalogs', async () => {
+  const transport = createMockRuntimeTransport()
+
+  expect(await transport.request('/health').then(response => response.json())).toEqual({ ok: true })
+  expect(await transport.request('/chats').then(response => response.json())).toMatchObject({
+    chats: [
+      { name: mockRuntimePreviewChat, display_name: 'Refine the design system' },
+      { display_name: 'Document the Runtime API' },
+    ],
+  })
+  expect(await transport.request('/models').then(response => response.json())).toMatchObject({
+    default_model: 'gpt-5.2-codex',
+  })
+})
+
+test('mock runtime exposes a populated preview session', async () => {
+  const transport = createMockRuntimeTransport()
+  const encodedChat = encodeURIComponent(mockRuntimePreviewChat)
+
+  expect(await transport.request(`/chat/${encodedChat}/session`).then(response => response.json())).toMatchObject({
+    chat: mockRuntimePreviewChat,
+    agent: 'Frontend',
+    cwd: '/workspace/nebula-frontend',
+  })
+  expect(await transport.request(`/chat/${encodedChat}`).then(response => response.json())).toMatchObject({
+    messages: [
+      { role: 'user' },
+      { role: 'assistant', tool_calls: [{ name: 'shell' }] },
+    ],
+  })
+})
+
+test('mock runtime completes inactive streams without network access', async () => {
+  const transport = createMockRuntimeTransport()
+
+  await new Promise<void>((resolve, reject) => {
+    transport.stream(`/chat/${mockRuntimePreviewChat}/stream`, {
+      completeStatuses: [204],
+      onCompleteStatus: status => {
+        expect(status).toBe(204)
+        resolve()
+      },
+      onEvent: () => reject(new Error('inactive stream emitted an event')),
+      onError: reject,
+    })
+  })
+})
+
+test('mock runtime exposes every deterministic frontend preview state', async () => {
+  expect(mockRuntimePreviewModes).toEqual([
+    'workspace',
+    'session',
+    'empty',
+    'unavailable',
+    'agents',
+    'capabilities',
+    'settings',
+    'dialog',
+    'events',
+    'approval',
+  ])
+
+  expect(createMockRuntimePreview('session').workspaceProps).toMatchObject({
+    initialView: 'sessions',
+    initialChat: mockRuntimePreviewChat,
+  })
+  expect(createMockRuntimePreview('agents').workspaceProps.initialView).toBe('agents')
+  expect(createMockRuntimePreview('capabilities').workspaceProps.initialView).toBe('connections')
+  expect(createMockRuntimePreview('settings').workspaceProps).toMatchObject({
+    initialView: 'agents',
+    initialAgentBuilder: true,
+  })
+  expect(createMockRuntimePreview('dialog').workspaceProps.initialDeleteChat).toBe(mockRuntimePreviewChat)
+  expect(createMockRuntimePreview('events').workspaceProps.initialChat).toBe(mockRuntimePreviewChat)
+  expect(createMockRuntimePreview('approval').workspaceProps.initialChat).toBe(mockRuntimePreviewChat)
+
+  const emptyTransport = createMockRuntimePreview('empty').transport
+  expect(await emptyTransport.request('/chats').then(response => response.json())).toEqual({ chats: [] })
+
+  const unavailableTransport = createMockRuntimePreview('unavailable').transport
+  expect((await unavailableTransport.request('/health')).status).toBe(503)
+
+  const approvalTransport = createMockRuntimePreview('approval').transport
+  const approvalChats = await approvalTransport.request('/chats').then(response => response.json())
+  expect(approvalChats.chats.find((chat: { name: string }) => chat.name === mockRuntimePreviewChat)).toMatchObject({
+    run: { status: 'needs_input', input_options: ['Allow', 'Deny'] },
+  })
+  expect(await approvalTransport.request('/commands').then(response => response.json())).toMatchObject({
+    commands: [
+      { name: 'help' }, { name: 'compact' }, { name: 'context' },
+      { name: 'cwd' }, { name: 'agent' }, { name: 'effort' },
+      { name: 'safe' }, { name: 'security' }, { name: 'unsafe' },
+    ],
+  })
+})
+
+test('baseline manifest covers required workspace states and responsive widths', () => {
+  expect(mockRuntimePreviewViewports.mobile.width).toBe(375)
+  expect(mockRuntimePreviewViewports.narrow.width).toBe(768)
+  expect(mockRuntimeBaselineScenarios.map(scenario => scenario.id)).toEqual([
+    'default-workspace',
+    'populated-session',
+    'empty-workspace',
+    'runtime-unavailable',
+    'agent-settings',
+    'delete-dialog',
+    'chat-events',
+    'tool-approval',
+    'narrow-workspace',
+    'mobile-workspace',
+  ])
+})
+
+test('idle mock streams match the HTTP completion contract', async () => {
+  const transport = createMockRuntimeTransport()
+  const calls: string[] = []
+  transport.stream('/chat/idle/stream', {
+    completeStatuses: [204],
+    onCompleteStatus: status => calls.push(`status:${status}`),
+    onDone: () => calls.push('done'),
+    onEvent: () => calls.push('event'),
+    onError: error => calls.push(error.message),
+  })
+  await new Promise<void>(resolve => queueMicrotask(resolve))
+  expect(calls).toEqual(['status:204'])
+
+  const error = await new Promise<Error>(resolve => {
+    transport.stream('/chat/idle/stream', { onEvent: () => {}, onError: resolve })
+  })
+  expect(error.message).toBe('HTTP 204')
+})

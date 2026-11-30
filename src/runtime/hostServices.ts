@@ -1,0 +1,37 @@
+import type { ComponentType } from 'react'
+
+export interface ClaudeSetupProps {
+  action: 'install' | 'login'
+  onExit: (result: { code?: number | null; reason?: string | null; error?: string }) => void
+}
+
+/** Capabilities supplied by the application hosting the shared UI. */
+export interface RuntimeHostServices {
+  /** Native setup runs the official CLI in the same environment as the runtime. */
+  claudeSetup?: ComponentType<ClaudeSetupProps>
+  claudeEnvironmentLabel?: string
+  openExternalUrl?: (url: string) => Promise<void>
+  interceptExternalLinks?: boolean
+  chooseDirectory?: () => Promise<string | null>
+  /** Native hosts can reference existing files without uploading runtime copies. */
+  chooseAttachments?: () => Promise<{ file: File; path: string }[]>
+  readClipboardImage?: () => Promise<File | null>
+  preferences?: Pick<Storage, 'getItem' | 'setItem'>
+}
+
+const browserPreferences: Pick<Storage, 'getItem' | 'setItem'> = {
+  getItem: key => globalThis.localStorage?.getItem(key) ?? null,
+  setItem: (key, value) => globalThis.localStorage?.setItem(key, value),
+}
+let services: RuntimeHostServices = {}
+
+/** Like RuntimeTransport, one host is active in each application surface. */
+export function configureRuntimeHostServices(next: RuntimeHostServices): void {
+  services = next
+}
+
+export function getRuntimeHostServices(): RuntimeHostServices & {
+  preferences: Pick<Storage, 'getItem' | 'setItem'>
+} {
+  return { ...services, preferences: services.preferences ?? browserPreferences }
+}

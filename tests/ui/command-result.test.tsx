@@ -1,0 +1,142 @@
+import { expect, test } from 'bun:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MessageBubble } from '../../src/components/chat/MessageBubble'
+import { applyUtilityEvent, type ChatMessage } from '../../src/hooks/useChat'
+
+test('command results are distinct from assistant prose and render structured context', () => {
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'context', role: 'command', command: 'context', blocks: [],
+    commandResult: { format: 'context', content: 'raw terminal text',
+      data: { used: 12000, limit: 500000, auto_compact_threshold: 225000, unit: 'tokens', messages: 42, sent_messages: 31,
+        tool_calls: 7, model: 'test-model', effort: 'high', auto_summarize: true,
+        compaction: { start: 0, end: 11 },
+        cumulative_usage: { requests: 3, total_tokens: 20000, prompt_tokens: 14000,
+          cached_tokens: 5000, completion_tokens: 6000 } } },
+  }} />)
+  expect(markup).toContain('>Context</span>')
+  expect(markup).toContain('Using 12,000 of 500,000 tokens')
+  expect(markup.indexOf('Using 12,000')).toBeLessThan(markup.indexOf('aria-label="Context usage"'))
+  expect(markup).toContain('min-h-9 items-center justify-between gap-3 px-3 py-1')
+  expect(markup).toContain('text-[11px] leading-6 font-mono text-white/40')
+  expect(markup).toContain('space-y-2 px-3 pb-3')
+  expect(markup).toContain('aria-label="Context usage"')
+  expect(markup).toContain('Auto-compact at 225,000 tokens')
+  expect(markup).toContain('left:45%')
+  expect(markup).toContain('bg-[var(--color-status-warning)]')
+  expect(markup).toContain('w-full overflow-hidden rounded-xl bg-[var(--color-surface-panel)]')
+  expect(markup).not.toContain('max-w-2xl')
+  expect(markup).not.toContain('uppercase')
+  expect(markup).toContain('42 messages')
+  expect(markup).toContain('Memory covers 31 messages')
+  expect(markup).toContain('Compacted messages 0–11')
+  expect(markup).toContain('20,000 tokens across 3 requests')
+  expect(markup).toContain('Input 14,000')
+  expect(markup).toContain('Cached 5,000 (included in input)')
+  expect(markup).toContain('Output 6,000')
+  expect(markup).not.toContain('test-model')
+  expect(markup).not.toContain('high effort')
+  expect(markup).not.toContain('raw terminal text')
+  expect(markup).not.toContain('Copy message')
+  expect(markup).not.toContain('Good response')
+})
+
+test('help lists one command per row under the shared header without an outer border', () => {
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'help', role: 'command', command: 'help', blocks: [],
+    commandResult: { format: 'help', content: 'Command catalog', data: { commands: [
+      { name: 'help', description: 'Show available commands' },
+      { name: 'context', description: 'Show context usage' },
+    ] } },
+  }} />)
+  expect(markup).toContain('w-full overflow-hidden rounded-xl bg-[var(--color-surface-panel)]')
+  expect(markup).not.toContain('border border-')
+  expect(markup).toContain('>Commands</span>')
+  expect(markup).toContain('px-3 pb-2')
+  expect(markup).toContain('gap-3 py-1 leading-5')
+  expect(markup).not.toContain('min-h-10')
+  expect(markup).not.toContain('sm:grid-cols-2')
+  expect(markup).toContain('/help')
+  expect(markup).toContain('/context')
+})
+
+test('text command results use a readable heading and balanced body padding', () => {
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'security', role: 'command', command: 'security', blocks: [],
+    commandResult: { format: 'text', content: 'Security mode: sandbox', data: {} },
+  }} />)
+  expect(markup).toContain('>Security mode</span>')
+  expect(markup).not.toContain('>/security</span>')
+  expect(markup).toContain('px-3 pb-3')
+  expect(markup).not.toContain('border border-')
+})
+
+test('custom command headings fall back to a readable name', () => {
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'custom', role: 'command', command: 'sync-data', blocks: [],
+    commandResult: { format: 'text', content: 'Done', data: {} },
+  }} />)
+  expect(markup).toContain('>Sync data</span>')
+})
+
+test('compaction divider shows progress and completion separately', () => {
+  const pending = renderToStaticMarkup(<MessageBubble message={{
+    id: 'compact', role: 'event', event: 'compaction', streaming: true,
+    blocks: [{ type: 'compaction', content: 'Compacting context...' }],
+  }} />)
+  const complete = renderToStaticMarkup(<MessageBubble message={{
+    id: 'compact', role: 'event', event: 'compaction',
+    blocks: [{ type: 'compaction', content: 'Context compacted' }],
+  }} />)
+  expect(pending).toContain('Compacting context...')
+  expect(pending).toContain('run-spinner')
+  expect(complete).toContain('Context compacted')
+  expect(complete).not.toContain('run-spinner')
+})
+
+test('command and compaction stream events update one utility result', () => {
+  const messages: ChatMessage[] = [{ id: 'assistant', role: 'assistant', blocks: [], streaming: true }]
+  const pending = applyUtilityEvent(messages, 'assistant', { type: 'compaction_start' })!
+  expect(pending).toHaveLength(2)
+  expect(pending[0].streaming).toBe(true)
+  const complete = applyUtilityEvent(pending, 'assistant', { type: 'compaction', content: 'Context compacted' })!
+  expect(complete).toHaveLength(2)
+  expect(complete[0].streaming).toBe(false)
+  expect(complete[0].blocks[0]).toEqual({ type: 'compaction', content: 'Context compacted' })
+  const command = applyUtilityEvent(messages, 'assistant', { type: 'command_result', command: 'context',
+    format: 'context', content: 'Context snapshot', data: { limit: 100000 } })!
+  expect(command[0].role).toBe('command')
+  expect(command[0].commandResult?.data.limit).toBe(100000)
+})
+
+test('usage snapshots render measured tokens and honest unknown/subscription costs', () => {
+  const daily = [{ date: '2026-10-08', tokens: 600, input: 500, output: 100, cached: 200,
+    priced_requests: 0, unknown_pricing_requests: 1, subscription_requests: 2,
+    missing_usage_requests: 1, estimated_api_cost: 0 }]
+  const render = (costs: boolean) => renderToStaticMarkup(<MessageBubble message={{
+    id: 'usage', role: 'command', command: 'usage', blocks: [],
+    commandResult: { format: 'usage', content: 'Usage snapshot', data: { days: 7, currency: 'USD', costs, daily } },
+  }} />)
+  const tokens = render(false)
+  expect(tokens).toContain('600 tokens · 500 in · 100 out · 200 cached')
+  expect(tokens).toContain('text-right tabular-nums')
+  const costs = render(true)
+  expect(costs).toContain('Unknown · no priced requests')
+  expect(costs).toContain('Subscription quotas excluded')
+  expect(costs).toContain('Includes requests with unknown usage/pricing')
+  expect(costs).not.toContain('>$0.00<')
+})
+
+test('configuration command snapshots retain effective booleans and limits', () => {
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'config', role: 'command', command: 'config', blocks: [],
+    commandResult: { format: 'config', content: 'Configuration snapshot', data: {
+      auto_compact: true, auto_compact_tokens: 250000, hooks: true,
+      token_budget_enabled: false, token_budget_tokens: 1000000,
+      conversation_screen: false, scroll_chat_on_turn_end: false,
+    } },
+  }} />)
+  expect(markup).toContain('250,000 tokens')
+  expect(markup).not.toContain('1,000,000 tokens')
+  expect(markup).toContain('Token budget')
+  expect(markup).toContain('Disabled')
+})

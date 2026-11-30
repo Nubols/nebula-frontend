@@ -1,0 +1,722 @@
+import { useLayoutEffect, useState, useCallback, useRef, useEffect } from 'react'
+import { fetchChat, streamMessage, streamHookEvents, respondInput, reconnectStream, cancelChat, fetchQueue, enqueueMessage, removeQueuedMessage, steerQueuedMessage, type QueueItem, type ReasoningEffort, type RunInfo, type SecurityMode, type Message, type SSEEvent, type ToolDisplay } from '#nebula/lib/api'
+
+// ── Content block types ───────────────────────────────────────────────────────
+
+export interface TextBlock {
+  type: 'text'
+  content: string
+}
+
+export interface ThinkingBlock {
+  type: 'thinking'
+  content: string
+}
+
+export interface ToolCallBlock {
+  type: 'tool_call'
+  id?: string
+  itemId?: string
+  name: string
+  args: Record<string, unknown>
+  result?: Record<string, unknown>
+  display?: ToolDisplay
+}
+
+export interface CompactionBlock {
+  type: 'compaction'
+  content: string
+}
+
+/** A background terminal or a subagent finished: one line, not a hook or a message. */
+export interface NoticeBlock {
+  type: 'notice'
+  ok: boolean
+  content: string
+}
+
+export type ContentBlock = TextBlock | ThinkingBlock | ToolCallBlock | CompactionBlock | NoticeBlock
+
+function noticeBlock(message: Message): NoticeBlock {
+  return { type: 'notice', ok: message.ok ?? message.exit_code === 0, content: message.content ?? '' }
+}
+
+export interface ChatMessage {
+  /** Persisted final reply anchor when retaining an execution-ordered live turn. */
+  forkContent?: string
+  forkCreatedAtMs?: number
+  requestId?: string
+  historyStartIndex?: number
+  historyEndIndex?: number
+  historyRevision?: string
+  id: string
+  role: 'user' | 'assistant' | 'event' | 'command'
+  commandInput?: boolean
+  command?: string
+  commandResult?: { format: 'text' | 'help' | 'context' | 'usage' | 'config'; content: string; data: Record<string, unknown> }
+  hook?: string
+  trigger?: string
+  event?: string
+  blocks: ContentBlock[]
+  streaming?: boolean
+  queued?: boolean
+  stopped?: boolean
+  createdAtMs?: number
+  completedAtMs?: number
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+export function chatMessagesFromHistory(msgs: import("#nebula/lib/api").Message[]): ChatMessage[] {
+  // Merge standalone {role:"thinking"} entries into the following assistant message.
+  const merged: typeof msgs = []
+  for (let i = 0; i < msgs.length; i++) {
+    if (msgs[i].role === 'thinking' && i + 1 < msgs.length && msgs[i + 1].role === 'assistant') {
+      merged.push({ ...msgs[i + 1], thinking: msgs[i].content })
+      i++
+    } else if (msgs[i].role !== 'thinking') {
+      merged.push(msgs[i])
+    }
+  }
+  return merged.map(m => {
+    const blocks: ContentBlock[] = []
+    if (m.role === 'event') {
+      if (m.event === 'compaction') {
+        blocks.push({ type: 'compaction', content: m.content || 'Text compacted' })
+      } else if (m.event === 'terminal' || m.event === 'subagent') {
+        blocks.push(noticeBlock(m))
+      } else {
+        const stripped = m.content?.replace(/^\[Event:[^\]]*\]\s*/, '').trim()
+        if (stripped) blocks.push({ type: 'text', content: stripped })
+      }
+    } else {
+      if (m.thinking) blocks.push({ type: 'thinking', content: m.thinking })
+      if (m.content)  blocks.push({ type: 'text',     content: m.content })
+    }
+    m.tool_calls?.forEach(tc => blocks.push({
+      type:   'tool_call',
+      id:     tc.id,
+      itemId: tc.item_id,
+      name:   tc.name,
+      args:   tc.args,
+      result: tc.result,
+      display: tc.display,
+    }))
+    const role = m.role === 'assistant' ? 'assistant' : m.role === 'event' ? 'event' : m.role === 'command' ? 'command' : 'user'
+    return {
+      id: uid(), role, hook: m.hook, trigger: m.source, event: m.event,
+      historyStartIndex: m.history_start_index, historyEndIndex: m.history_end_index, historyRevision: m.history_revision,
+      requestId: m.request_id,
+      commandInput: m.command_input, command: m.command,
+      commandResult: m.role === 'command' ? { format: m.format ?? 'text', content: m.content, data: m.data ?? {} } : undefined,
+      stopped: m.stopped, blocks,
+      createdAtMs: m.created_at_ms,
+      completedAtMs: m.completed_at_ms,
+    }
+  })
+}
+
+/** Refresh durable metadata without remounting rows already shown by a live stream. */
+export function reconcileChatHistory(previous: ChatMessage[], history: import('#nebula/lib/api').Message[], liveAssistantId?: string | null): ChatMessage[] {
+  const saved = chatMessagesFromHistory(history)
+  const used = new Set<string>()
+  const live = previous.find(message => message.id === liveAssistantId)
+  const lastAssistant = saved.findLastIndex(message => message.role === 'assistant')
+  const liveUser = previous.slice(0, previous.findIndex(message => message === live)).findLast(message => message.role === 'user')
+  const savedUser = saved.slice(0, lastAssistant).findLast(message => message.role === 'user')
+  const sameTurn = liveUser && savedUser && (liveUser.requestId
+    ? liveUser.requestId === savedUser.requestId
+    : JSON.stringify(liveUser.blocks) === JSON.stringify(savedUser.blocks))
+  // Streaming blocks are already presented in execution order. Replacing them
+  // with HTTP's grouped tool records remounts open cards and replays entrances.
+  // Attach only the durable fork anchor, retaining the live presentation.
+  if (sameTurn && live?.role === 'assistant' && lastAssistant >= 0) {
+    const anchor = saved[lastAssistant]
+    return previous.map(message => message.id !== live.id ? message : {
+      ...message, streaming: false,
+      historyStartIndex: anchor.historyStartIndex, historyEndIndex: anchor.historyEndIndex, historyRevision: anchor.historyRevision,
+      forkContent: anchor.blocks.filter(block => block.type === 'text').map(block => block.content).join('\n\n'),
+      forkCreatedAtMs: anchor.createdAtMs,
+    })
+  }
+  return saved.map((message, index) => {
+    const old = (index === lastAssistant && sameTurn && live?.role === 'assistant' && !used.has(live.id) ? live : undefined)
+      ?? previous.find(candidate => !used.has(candidate.id) && candidate.role === message.role &&
+      candidate.historyStartIndex !== undefined && candidate.historyStartIndex === message.historyStartIndex &&
+      (candidate.forkCreatedAtMs ?? candidate.createdAtMs) === message.createdAtMs && candidate.requestId === message.requestId)
+      ?? previous.find(candidate => !used.has(candidate.id) && candidate.historyStartIndex === undefined &&
+        candidate.role === message.role && JSON.stringify(candidate.blocks) === JSON.stringify(message.blocks))
+    if (!old) return message
+    used.add(old.id)
+    return { ...message, id: old.id }
+  })
+}
+
+const NO_QUEUE: QueueItem[] = []
+
+function uid() { return Math.random().toString(36).slice(2) }
+
+function appendToLastOfType<T extends ContentBlock>(
+  blocks: ContentBlock[],
+  type: T['type'],
+  extra: string,
+  make: () => T,
+): ContentBlock[] {
+  const copy = [...blocks]
+  const last = copy[copy.length - 1]
+  if (last?.type === type) {
+    copy[copy.length - 1] = { ...last, content: (last as TextBlock | ThinkingBlock).content + extra } as T
+  } else {
+    copy.push(make())
+  }
+  return copy
+}
+
+function applyContentEvent(blocks: ContentBlock[], event: SSEEvent): ContentBlock[] {
+  switch (event.type) {
+    case 'text':
+      return appendToLastOfType<TextBlock>(blocks, 'text', event.content, () => ({ type: 'text', content: event.content }))
+    case 'thinking':
+      return appendToLastOfType<ThinkingBlock>(blocks, 'thinking', event.content, () => ({ type: 'thinking', content: event.content }))
+    case 'tool_call':
+      return [...blocks, {
+        type: 'tool_call', id: event.id, itemId: event.item_id,
+        name: event.name, args: event.args, display: event.display,
+      }]
+    case 'tool_result': {
+      const copy = [...blocks]
+      const idx = [...copy].reverse().findIndex(
+        b => b.type === 'tool_call' && !(b as ToolCallBlock).result &&
+          (event.id ? (b as ToolCallBlock).id === event.id : (b as ToolCallBlock).name === event.name)
+      )
+      if (idx !== -1) {
+        const ri = copy.length - 1 - idx
+        copy[ri] = { ...copy[ri], result: event.result, display: event.display ?? (copy[ri] as ToolCallBlock).display } as ToolCallBlock
+      }
+      return copy
+    }
+    case 'compaction':
+      return [...blocks, { type: 'compaction', content: event.content }]
+    case 'notice':
+      return [...blocks, noticeBlock(event.message)]
+    default: return blocks
+  }
+}
+
+export function applyUtilityEvent(messages: ChatMessage[], assistantId: string, event: SSEEvent): ChatMessage[] | null {
+  if (event.type === 'command_result') return messages.map(message => message.id === assistantId
+    ? { ...message, role: 'command', command: event.command,
+        commandResult: { format: event.format, content: event.content, data: event.data }, blocks: [] }
+    : message)
+  if (event.type === 'compaction_start') {
+    const index = messages.findIndex(message => message.id === assistantId)
+    const divider: ChatMessage = { id: uid(), role: 'event', event: 'compaction',
+      blocks: [{ type: 'compaction', content: 'Compacting context...' }], streaming: true }
+    return index < 0 ? [...messages, divider] : [...messages.slice(0, index), divider, ...messages.slice(index)]
+  }
+  if (event.type !== 'compaction' && event.type !== 'compaction_end') return null
+  const index = messages.findLastIndex(message => message.event === 'compaction' && message.streaming)
+  if (index < 0) return event.type === 'compaction'
+    ? [...messages, { id: uid(), role: 'event', event: 'compaction',
+        blocks: [{ type: 'compaction', content: event.content }] }]
+    : messages
+  if (event.type === 'compaction_end') return messages.filter((_, i) => i !== index)
+  return messages.map((message, i) => i === index ? { ...message, streaming: false,
+    blocks: [{ type: 'compaction', content: event.content }] } : message)
+}
+
+// ── Hook ──────────────────────────────────────────────────────────────────────
+
+export interface PendingInput {
+  id: string
+  prompt: string
+  options: string[]
+}
+
+function hasInputDetails(run: RunInfo | null | undefined): boolean {
+  return Boolean(run && run.status === 'needs_input' &&
+    (run.input_prompt || run.input_options.length > 0))
+}
+
+export function isForegroundRun(run: RunInfo | null | undefined): boolean {
+  return run?.source === 'http' || run?.source === 'subagent'
+}
+
+export function useChat(chatName: string | null, activeRun: RunInfo | null = null,
+  onCommandResult?: (name: string, command: string) => void) {
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const pendingEditRef = useRef<(() => void) | null>(null)
+  const [loading, setLoading]   = useState(Boolean(chatName))
+  const [streaming, setStreaming] = useState(false)
+  const [pendingInput, setPendingInput] = useState<PendingInput | null>(null)
+  // What waits for this chat (the user's messages and hooks), from the runtime,
+  // and whether a turn the runtime started (a hook, a queued message) runs.
+  // Kept per chat, so switching chats shows nothing stale.
+  const [queueState, setQueueState] = useState<{ chat: string | null; items: QueueItem[] }>({ chat: null, items: [] })
+  const [busyChat, setBusyChat] = useState<string | null>(null)
+  const queue = queueState.chat === chatName ? queueState.items : NO_QUEUE
+  const backgroundBusy = busyChat !== null && busyChat === chatName
+  const abortRef        = useRef<(() => void) | null>(null)
+  const chatNameRef     = useRef<string | null>(chatName)
+  const hookMsgRef      = useRef<string | null>(null)
+  const hookEventRef    = useRef<string | null>(null)
+  const streamingForRef = useRef<string | null>(null)
+  const [streamingOwner, setStreamingOwner] = useState<string | null>(null)
+  const setStreamOwner = useCallback((name: string | null) => {
+    streamingForRef.current = name
+    setStreamingOwner(name)
+  }, [])
+  const activeAssistantIdRef = useRef<string | null>(null)
+  const activeRunRef = useRef<RunInfo | null>(activeRun)
+  const onCommandResultRef = useRef(onCommandResult)
+
+  // Commit refs before passive effects so the guard
+  // `chatNameRef.current !== name` in stream callbacks is always up to date,
+  // including chunks delivered before passive effects run.
+  useLayoutEffect(() => {
+    chatNameRef.current = chatName
+    activeRunRef.current = activeRun
+    onCommandResultRef.current = onCommandResult
+  }, [chatName, activeRun, onCommandResult])
+
+  // Reconcile catalog snapshots before rendering. A live POST retains ownership
+  // when a background hook temporarily becomes the latest catalog run.
+  const runSnapshot = JSON.stringify([chatName, activeRun?.id, activeRun?.status, activeRun?.source,
+    activeRun?.input_prompt, activeRun?.input_options])
+  const [previousRunSnapshot, setPreviousRunSnapshot] = useState<string | null>(null)
+  if (previousRunSnapshot !== runSnapshot) {
+    setPreviousRunSnapshot(runSnapshot)
+    setStreaming(Boolean(chatName) && (streamingOwner === chatName || isForegroundRun(activeRun)))
+    setPendingInput(chatName && hasInputDetails(activeRun) && activeRun ? {
+      id: activeRun.id, prompt: activeRun.input_prompt, options: activeRun.input_options,
+    } : null)
+  }
+
+  const [historyChat, setHistoryChat] = useState(chatName)
+  if (historyChat !== chatName) {
+    setHistoryChat(chatName)
+    setMessages(previous => streamingOwner === chatName && previous.some(message => message.streaming) ? previous : [])
+    setLoading(Boolean(chatName))
+  }
+
+  const handleUserInput = useCallback((_name: string, event: Extract<SSEEvent, { type: 'user_input' }>) => {
+    setPendingInput({ id: event.id, prompt: event.prompt, options: event.options })
+  }, [])
+
+  // Abort any in-flight stream when the user switches to a different chat.
+  // Exception: new-chat creation calls send(text, name) and setActiveChat(name)
+  // together, so streamingForRef === chatName by the time this effect runs.
+  useEffect(() => {
+    if (abortRef.current && streamingForRef.current !== chatName) {
+      pendingEditRef.current?.()
+      pendingEditRef.current = null
+      abortRef.current()
+      abortRef.current        = null
+      setStreamOwner(null)
+    }
+  }, [chatName, setStreamOwner])
+
+  // Leaving the workspace must close the reader just like switching chats.
+  // This detaches the UI; it does not cancel the runtime's background work.
+  useEffect(() => () => {
+    pendingEditRef.current?.()
+    pendingEditRef.current = null
+    activeAssistantIdRef.current = null
+    abortRef.current?.()
+    abortRef.current = null
+  }, [])
+
+  useEffect(() => {
+    if (!chatName) return
+
+    let cancelled = false
+
+    fetchChat(chatName)
+      .then(msgs => {
+        if (cancelled) return
+        setMessages(prev => {
+          if (prev.some(m => m.streaming)) return prev
+          return chatMessagesFromHistory(msgs)
+        })
+
+        // send() already owns the stream for this chat (new-chat creation calls
+        // setActiveChat + send together, so streamingForRef is set before this
+        // .then fires). Opening a second reader would duplicate events.
+        if (streamingForRef.current === chatName) return
+
+        // Attempt to reconnect to a still-running turn for this chat.
+        // The backend replays all events from the beginning so we can rebuild
+        // the assistant message even if we switched away mid-stream.
+        const assistantId = uid()
+        let gotFirstEvent = false
+
+        const abort = reconnectStream(
+          chatName,
+          (event) => {
+            if (cancelled || chatNameRef.current !== chatName) return
+            if (event.type === 'user_input') {
+              if (hasInputDetails(activeRunRef.current))
+                handleUserInput(chatName, event)
+              return
+            }
+            if (!gotFirstEvent) {
+              gotFirstEvent = true
+              setStreamOwner(chatName)
+              setStreaming(true)
+              setMessages(prev => [...prev, {
+                id: assistantId,
+                role: 'assistant',
+                blocks: [],
+                streaming: true,
+                createdAtMs: activeRunRef.current?.started_at_ms ?? Date.now(),
+              }])
+              activeAssistantIdRef.current = assistantId
+            }
+            if (event.type === 'status' && event.status === 'stopped') {
+              setMessages(prev => prev.map(m => m.id === assistantId
+                ? { ...m, streaming: false, stopped: true, completedAtMs: Date.now() }
+                : m))
+              setStreaming(false)
+              return
+            }
+            if (event.type === 'command_result' || event.type === 'compaction_start' ||
+                event.type === 'compaction' || event.type === 'compaction_end') {
+              setMessages(prev => applyUtilityEvent(prev, assistantId, event) ?? prev)
+              if (event.type === 'command_result') onCommandResultRef.current?.(chatName, event.command)
+              return
+            }
+            setMessages(prev => prev.map(m =>
+              m.id !== assistantId ? m : { ...m, blocks: applyContentEvent(m.blocks, event) }
+            ))
+          },
+          () => { // onDone
+            if (cancelled || chatNameRef.current !== chatName) return
+            setMessages(prev => prev.flatMap(m => m.id === assistantId && m.blocks.length === 0 && m.role === 'assistant'
+              ? [] : [{ ...m, streaming: m.id === assistantId ? false : m.streaming,
+                completedAtMs: m.id === assistantId ? Date.now() : m.completedAtMs }]))
+            setStreaming(false)
+            setStreamOwner(null)
+            abortRef.current = null
+            void fetchChat(chatName).then(history => {
+              if (chatNameRef.current === chatName && !streamingForRef.current) setMessages(previous => reconcileChatHistory(previous, history, assistantId))
+            }).catch(() => {})
+          },
+          () => { // onNotFound — no active turn
+            if (cancelled || chatNameRef.current !== chatName) return
+            // reconnectStream also uses this callback when its SSE request
+            // drops. If it had already replayed an event, leaving these refs
+            // intact permanently disables the composer: the active-run effect
+            // deliberately refuses to clear a stream owned by this chat.
+            if (gotFirstEvent) {
+              setMessages(prev => prev.map(m => m.id === assistantId
+                ? { ...m, streaming: false, completedAtMs: Date.now() }
+                : m))
+            }
+            setStreamOwner(null)
+            setPendingInput(null)
+            setStreaming(isForegroundRun(activeRunRef.current))
+            abortRef.current = null
+          },
+        )
+
+        if (cancelled) {
+          abort()
+        } else {
+          abortRef.current = abort
+        }
+      })
+      .catch(() => { if (!cancelled) setMessages(prev => prev.some(m => m.streaming) ? prev : []) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+
+    return () => { cancelled = true }
+  }, [chatName, handleUserInput, setStreamOwner])
+
+  useEffect(() => {
+    if (!chatName) return
+    void fetchQueue(chatName).then(items => {
+      if (chatNameRef.current === chatName) setQueueState({ chat: chatName, items })
+    }).catch(() => {})
+    hookMsgRef.current = null
+    hookEventRef.current = null
+    const abort = streamHookEvents(chatName, (event) => {
+      if (chatNameRef.current !== chatName) return
+      if (event.type === 'queue') {
+        setQueueState({ chat: chatName, items: event.items })
+        return
+      }
+      if (event.type === 'queued_turn_start') {
+        // One of the user's queued messages starts: their bubble, then the reply.
+        const message = event.message as Message & { display_content?: string }
+        const startedAtMs = message.created_at_ms ?? Date.now()
+        hookMsgRef.current = null
+        hookEventRef.current = null
+        setBusyChat(chatName)
+        setMessages(prev => [...prev, {
+          id: uid(), role: 'user', createdAtMs: startedAtMs,
+          blocks: [{ type: 'text', content: message.display_content ?? message.content }],
+        }])
+        return
+      }
+      if (event.type === 'hook_start' || event.type === 'background_start') {
+        if (event.type === 'hook_start') setBusyChat(chatName)
+        if (event.type === 'background_start') return
+        const id = hookEventRef.current ?? uid()
+        hookEventRef.current = id
+        const content = event.content?.replace(/^\[Event:[^\]]*\]\s*/, '').trim()
+        const hookMessage: ChatMessage = {
+          id, role: 'event', hook: event.hook, trigger: event.trigger,
+          queued: event.phase === 'queued', streaming: true,
+          blocks: content ? [{ type: 'text', content }] : [],
+        }
+        setMessages(prev => {
+          if (prev.some(m => m.id === id)) return prev.map(m => m.id === id ? hookMessage : m)
+          const responseIndex = prev.findIndex(m => m.id === hookMsgRef.current)
+          return responseIndex < 0 ? [...prev, hookMessage]
+            : [...prev.slice(0, responseIndex), hookMessage, ...prev.slice(responseIndex)]
+        })
+        return
+      }
+      if (event.type === 'hook_running') {
+        const id = hookEventRef.current
+        if (id) setMessages(prev => prev.map(m => m.id === id ? { ...m, queued: false } : m))
+        return
+      }
+      if (event.type === 'hook_end' || event.type === 'background_end' || event.type === 'status') {
+        if (event.type !== 'background_end') setBusyChat(null)
+        const id = hookMsgRef.current
+        const eventId = hookEventRef.current
+        hookMsgRef.current = null
+        hookEventRef.current = null
+        setMessages(prev => prev.flatMap(m => m.id !== id && m.id !== eventId ? [m]
+          : event.type === 'hook_end' && event.discarded ? []
+          : [{ ...m, queued: false, streaming: false, completedAtMs: Date.now() }]))
+        return
+      }
+      if (event.type === 'user_input') {
+        handleUserInput(chatName, event)
+        return
+      }
+      if (!['text', 'thinking', 'tool_call', 'tool_result', 'compaction', 'notice'].includes(event.type)) return
+      if (!hookMsgRef.current) {
+        const id = uid()
+        hookMsgRef.current = id
+        setMessages(prev => [...prev, { id, role: 'assistant', blocks: [], streaming: true }])
+      }
+      const id = hookMsgRef.current
+      setMessages(prev => prev.map(m => m.id !== id ? m : { ...m, queued: false, blocks: applyContentEvent(m.blocks, event as SSEEvent) }))
+    }, () => {
+      const id = hookMsgRef.current
+      const eventId = hookEventRef.current
+      hookMsgRef.current = null
+      hookEventRef.current = null
+      setMessages(prev => prev.map(m => m.id === id || m.id === eventId ? { ...m, queued: false, streaming: false, completedAtMs: Date.now() } : m))
+      if (chatName) void fetchChat(chatName).then(history => {
+        if (chatNameRef.current === chatName && !streamingForRef.current && !hookMsgRef.current) setMessages(previous => reconcileChatHistory(previous, history, id))
+      }).catch(() => {})
+    })
+    return () => { hookMsgRef.current = null; hookEventRef.current = null; abort() }
+  }, [chatName, handleUserInput, setStreamOwner])
+
+  const send = useCallback(async (text: string, targetName?: string, targetAgent?: string, securityMode?: SecurityMode, reasoningEffort?: ReasoningEffort, model?: string, replaceLastUser?: string, editIdentity?: { index: number; createdAtMs?: number; requestId?: string }) => {
+    const name = targetName ?? chatName
+    if (!name) return
+    // While a turn runs, a new message waits in the chat's queue with hooks,
+    // in arrival order, and shows above the composer until its turn.
+    if ((streaming || backgroundBusy) && replaceLastUser === undefined) {
+      await enqueueMessage(name, text)
+      return
+    }
+    if (replaceLastUser !== undefined) {
+      activeAssistantIdRef.current = null
+      abortRef.current?.()
+      abortRef.current = null
+    }
+
+    const startedAtMs = Date.now()
+    const userMsg: ChatMessage = {
+      id: uid(), role: 'user', blocks: [{ type: 'text', content: text }],
+      commandInput: /^\/[^\s]+(?:\s|$)/.test(text) && !text.includes('\n'),
+      createdAtMs: startedAtMs,
+    }
+    const assistantId = uid()
+    const assistantMsg: ChatMessage = {
+      id: assistantId, role: 'assistant', blocks: [], streaming: true,
+      createdAtMs: startedAtMs,
+    }
+
+    let editAccepted = false
+    let editFailure: Error | undefined
+    let resolveEdit = () => {}
+    let rejectEdit: (error: Error) => void = () => {}
+    const confirmation = replaceLastUser !== undefined ? new Promise<void>((resolve, reject) => {
+      resolveEdit = resolve; rejectEdit = reject
+    }) : undefined
+    if (confirmation) pendingEditRef.current = () => {
+      const error = Object.assign(new Error('Editing was interrupted before confirmation. Reload to check the saved message.'), { preserveAttachments: true })
+      rejectEdit(error)
+    }
+    const publishMessages = (acceptedUser = userMsg) => setMessages(prev => {
+      const lastUser = prev.map(message => message.role).lastIndexOf('user')
+      return [...(replaceLastUser !== undefined ? prev.slice(0, lastUser) : prev), acceptedUser, assistantMsg]
+    })
+    if (replaceLastUser === undefined) publishMessages()
+    else setMessages(prev => prev.map(message => message.streaming ? { ...message, streaming: false } : message))
+    const refreshSaved = async () => {
+      const history = await fetchChat(name)
+      if (chatNameRef.current !== name || streamingForRef.current) return
+      setMessages(previous => reconcileChatHistory(previous, history, editAccepted || replaceLastUser === undefined ? assistantId : undefined))
+    }
+    setStreaming(true)
+    setStreamOwner(name)
+    activeAssistantIdRef.current = assistantId
+
+    abortRef.current = streamMessage(
+      name,
+      text,
+      (event: SSEEvent) => {
+        if (activeAssistantIdRef.current !== assistantId) return
+        if (chatNameRef.current !== name) return  // switched away — drop stale event
+        if (event.type === 'user_accepted') {
+          const savedUser = { ...userMsg, historyStartIndex: event.message_index, historyEndIndex: event.message_index, createdAtMs: event.created_at_ms, requestId: event.request_id }
+          if (replaceLastUser !== undefined) { editAccepted = true; publishMessages(savedUser); pendingEditRef.current = null; resolveEdit() }
+          else setMessages(previous => previous.map(message => message.id === userMsg.id ? savedUser : message))
+          return
+        }
+        if (event.type === 'error') {
+          if (replaceLastUser !== undefined && !editAccepted) { editFailure = new Error(event.message); return }
+          setMessages(previous => previous.map(message => message.id === assistantId
+            ? { ...message, blocks: [...message.blocks, { type: 'text', content: `**Error:** ${event.message}` }] } : message))
+          return
+        }
+        // user_input doesn't touch message state — handled separately.
+        if (event.type === 'user_input') {
+          handleUserInput(name, event)
+          return
+        }
+
+        if (event.type === 'status' && event.status === 'stopped') {
+          setMessages(prev => prev.map(m => m.id === assistantId
+            ? { ...m, streaming: false, stopped: true, completedAtMs: Date.now() }
+            : m))
+          setPendingInput(null)
+          setStreaming(false)
+          setStreamOwner(null)
+          abortRef.current = null
+          return
+        }
+
+        if (event.type === 'command_result' || event.type === 'compaction_start' ||
+            event.type === 'compaction' || event.type === 'compaction_end') {
+          setMessages(prev => applyUtilityEvent(prev, assistantId, event) ?? prev)
+          if (event.type === 'command_result') onCommandResultRef.current?.(name, event.command)
+          return
+        }
+
+        setMessages(prev => prev.map(m => {
+          if (m.id !== assistantId) return m
+          return { ...m, blocks: applyContentEvent(m.blocks, event) }
+        }))
+      },
+      () => {
+        if (chatNameRef.current !== name) return  // switched away — don't touch state
+        if (activeAssistantIdRef.current !== assistantId) return
+        setStreamOwner(null)
+        setMessages(prev => prev.flatMap(m => m.id === assistantId && m.blocks.length === 0 && m.role === 'assistant'
+          ? [] : [{ ...m, streaming: m.id === assistantId ? false : m.streaming,
+            completedAtMs: m.id === assistantId ? Date.now() : m.completedAtMs }]))
+        setPendingInput(null)
+        setStreaming(false)
+        abortRef.current = null
+        pendingEditRef.current = null
+        if (confirmation && !editAccepted) {
+          const error = Object.assign(editFailure ?? new Error('The runtime did not confirm this edit.'), {
+            preserveAttachments: !editFailure || (!editFailure.message.includes('Cannot edit') && !editFailure.message.includes('Chat history changed')),
+          })
+          void refreshSaved().catch(() => {}).finally(() => rejectEdit(error))
+        } else void refreshSaved().catch(() => {})
+      },
+      (error: Error) => {
+        if (chatNameRef.current !== name) return  // switched away — don't touch state
+        if (activeAssistantIdRef.current !== assistantId) return
+        setStreamOwner(null)
+        setMessages(prev => prev.map(m => {
+          if (m.id !== assistantId) return m
+          const hasText = m.blocks.some(b => b.type === 'text' && (b as TextBlock).content)
+          return {
+            ...m,
+            streaming: false,
+            completedAtMs: Date.now(),
+            blocks: hasText ? m.blocks : [...m.blocks, { type: 'text', content: '[Error]' }],
+          }
+        }))
+        setPendingInput(null)
+        setStreaming(false)
+        abortRef.current = null
+        pendingEditRef.current = null
+        if (confirmation && !editAccepted) void refreshSaved().catch(() => {}).finally(() => rejectEdit(Object.assign(error, { preserveAttachments: true })))
+      },
+      targetAgent,
+      securityMode,
+      reasoningEffort,
+      model,
+      replaceLastUser,
+      editIdentity,
+    )
+    return confirmation
+  }, [chatName, streaming, backgroundBusy, handleUserInput, setStreamOwner])
+
+  // Runs a queued message now: the current reply stops and it goes ahead of waiting hooks.
+  const steerQueued = useCallback(async (id: string) => {
+    const name = chatNameRef.current
+    if (name) await steerQueuedMessage(name, id)
+  }, [])
+
+  // Takes back a queued message of the user's; returns its text for the composer.
+  const takeBackQueued = useCallback(async (id: string) => {
+    const name = chatNameRef.current
+    const item = queue.find(entry => entry.id === id && entry.kind === 'message')
+    if (!name || !item) return ''
+    await removeQueuedMessage(name, id)
+    return item.content
+  }, [queue])
+
+  const abort = useCallback(() => {
+    const name = chatNameRef.current
+    if (!name || !streamingForRef.current) return
+    pendingEditRef.current?.()
+    pendingEditRef.current = null
+    void cancelChat(name).catch(() => {})
+    abortRef.current?.()
+    abortRef.current = null
+    setStreamOwner(null)
+    setPendingInput(null)
+    setStreaming(false)
+    const assistantId = activeAssistantIdRef.current
+    if (assistantId) {
+      setMessages(prev => prev.map(m => m.id === assistantId
+        ? {
+            ...m,
+            streaming: false,
+            stopped: true,
+            completedAtMs: Date.now(),
+            blocks: m.blocks.map(block =>
+              block.type === 'tool_call' && block.result === undefined
+                ? { ...block, result: { error: 'Stopped by user' } }
+                : block,
+            ),
+          }
+        : m))
+    }
+  }, [setStreamOwner])
+
+  // respond(choice) — 0-based option index, -1 to cancel.
+  const respond = useCallback(async (choice: number) => {
+    const name = chatNameRef.current
+    const pending = pendingInput
+    if (!name || !pending) return
+    setPendingInput(null)
+    await respondInput(name, pending.id, choice)
+  }, [pendingInput])
+
+  return { messages, loading, streaming, busy: streaming || backgroundBusy, queue, pendingInput, send, abort, respond, steerQueued, takeBackQueued }
+}

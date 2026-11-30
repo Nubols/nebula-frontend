@@ -1,0 +1,248 @@
+import { useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import { ArrowLeft, ArrowRight, Check, ShieldCheck, ShieldX } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '../ui/dialog'
+import { Button } from '../ui/button'
+import { ProviderSettings, type ProviderSettingsProps } from './ProviderSettings'
+import type { RuntimeTransport } from '../../runtime/transport'
+import type { ModelInfo, ReasoningEffort } from '../../lib/api'
+import type { LocalProfile } from '../../lib/localProfile'
+import { fieldControlVariants } from '../ui/form-variants'
+import { RuntimeModelSelector } from '../ui/runtime-model-selector'
+import { Surface } from '../ui/surface'
+
+const steps = ['Welcome', 'Your data', 'Providers', 'Ready']
+
+export function WelcomeSetup({
+  profile,
+  environment = 'local',
+  providerHostServices,
+  transport,
+  models,
+  onRefreshModels,
+  onComplete,
+  runtimeModel,
+  runtimeEffort,
+}: {
+  profile: LocalProfile
+  environment?: 'local' | 'remote'
+  providerHostServices?: ProviderSettingsProps['providerHostServices']
+  transport: RuntimeTransport
+  models: ModelInfo[]
+  runtimeModel: string
+  runtimeEffort: ReasoningEffort
+  onRefreshModels: () => void
+  onComplete: (profile: LocalProfile) => void
+}) {
+  const [step, setStep] = useState(0)
+  const [name, setName] = useState(profile.name)
+  const [model, setModel] = useState(profile.defaultModel)
+  const [effort, setEffort] = useState(profile.defaultEffort)
+  const reducedMotion = useReducedMotion()
+  const [providers, setProviders] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const available = models.filter((item) =>
+    providers.includes(item.provider ?? ''),
+  )
+  const finish = () => {
+    try {
+      onComplete({
+        ...profile,
+        name: name.trim(),
+        defaultModel: model,
+        defaultEffort: effort,
+        welcomeComplete: true,
+      })
+    } catch {
+      setError('Could not save setup on this device. Please try again.')
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) finish()
+      }}
+    >
+      <DialogContent
+        hideClose
+        className="!border-0 !flex !flex-col !gap-0 w-[calc(100vw-2rem)] max-w-[var(--content-width-narrow)] h-[min(400px,calc(100dvh-5rem))] overflow-hidden rounded-[var(--radius-surface)] !bg-[var(--color-surface-glass)] p-5 !shadow-[var(--shadow-surface)] backdrop-blur-[var(--blur-overlay)]"
+        overlayClassName="!bg-transparent !backdrop-blur-none"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        <ol
+          aria-label="Setup progress"
+          className="relative flex shrink-0 gap-2"
+        >
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-[var(--color-border-subtle)] [mask-image:linear-gradient(to_right,#000_0%,#000_calc(25%-6px),transparent_calc(25%-6px),transparent_calc(25%+2px),#000_calc(25%+2px),#000_calc(50%-4px),transparent_calc(50%-4px),transparent_calc(50%+4px),#000_calc(50%+4px),#000_calc(75%-2px),transparent_calc(75%-2px),transparent_calc(75%+6px),#000_calc(75%+6px),#000_100%)]">
+            <motion.div
+              className="h-full bg-[var(--color-text-primary)]"
+              initial={false}
+              animate={{ width: `calc(${(step + 1) * 25}% - ${6 - step * 2}px)` }}
+              transition={{
+                duration: reducedMotion ? 0 : 0.3,
+                ease: 'easeInOut',
+              }}
+            />
+          </div>
+          {steps.map((label, index) => (
+            <li
+              key={label}
+              aria-current={step === index ? 'step' : undefined}
+              className={`min-w-0 flex-1 pt-2.5 text-[11px] ${index <= step ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-disabled)]'}`}
+            >
+              {label}
+            </li>
+          ))}
+        </ol>
+        <DialogTitle className="mt-5 text-lg">
+          {step === 0
+            ? 'Welcome to Nebula'
+            : step === 1
+              ? 'Your workspace, your data'
+              : step === 2
+                ? 'Connect your AI providers'
+                : `You’re ready${name.trim() ? `, ${name.trim()}` : ''}`}
+        </DialogTitle>
+        <DialogDescription className="mt-2">
+          {step === 0
+            ? 'Make it yours. Everything can be changed later.'
+            : step === 1
+              ? 'What stays here and what gets sent.'
+              : step === 2
+                ? 'Connect now, or skip for later.'
+                : 'Choose a model for new chats.'}
+        </DialogDescription>
+        <div className="mt-4 -mx-1 min-h-0 flex-1 overflow-y-auto p-1">
+          {step === 0 && environment === 'remote' && <p className="text-sm leading-6">Set up the model providers and defaults for this remote workspace. Your account identity is managed by your host.</p>}
+          {step === 0 && environment === 'local' && (
+            <label className="block text-sm">
+              Your name{' '}
+              <span className="text-[var(--color-text-muted)]">(optional)</span>
+              <input
+                autoComplete="given-name"
+                maxLength={80}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className={`${fieldControlVariants({ size: 'default' })} mt-2 w-full`}
+                placeholder="Your name"
+              />
+            </label>
+          )}
+          {step === 1 && (
+            <div className="space-y-3 text-sm leading-6">
+              <Surface
+                bordered
+                variant="panel"
+                density="compact"
+                className="flex items-start gap-3 !bg-[var(--color-surface-field)]"
+              >
+                <ShieldCheck size={16} className="mt-1 shrink-0 text-[var(--color-status-success)]" />
+                <p>{environment === 'remote'
+                  ? 'Chats, files and provider credentials are stored in your remote workspace. Setup and new-chat preferences are saved in this browser for this workspace.'
+                  : 'Chats, settings, and credentials stay on this device.'}</p>
+              </Surface>
+              <Surface
+                bordered
+                variant="panel"
+                density="compact"
+                className="flex items-start gap-3 !bg-[var(--color-surface-field)]"
+              >
+                <ShieldX size={16} className="mt-1 shrink-0 text-[var(--color-status-danger)]" />
+                <p>
+                  Messages and relevant context are sent to your chosen providers
+                  and connected tools.
+                </p>
+              </Surface>
+            </div>
+          )}
+          <div className={step === 2 ? '' : 'hidden'}>
+            <ProviderSettings
+              environment={environment}
+              providerHostServices={providerHostServices}
+              appearance="setup"
+              transport={transport}
+              onProviderConnected={onRefreshModels}
+              onConnectionsChange={setProviders}
+            />
+          </div>
+          {step === 3 && (
+            <div className="space-y-5">
+              <RuntimeModelSelector
+                appearance="field"
+                models={models}
+                model={model || runtimeModel}
+                modelOverride={model || null}
+                inheritedModel={runtimeModel}
+                reasoningEffort={effort ?? runtimeEffort}
+                reasoningEffortOverride={effort}
+                inheritedReasoningEffort={runtimeEffort}
+                onSwitchModel={(choice) => {
+                  setModel(choice === 'default' ? '' : choice)
+                  setEffort(null)
+                }}
+                onSwitchReasoningEffort={(choice) =>
+                  setEffort(choice === 'default' ? null : choice)
+                }
+              />
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {available.length
+                  ? 'Change it anytime in chat.'
+                  : 'Connect a provider later in Settings.'}
+              </p>
+            </div>
+          )}
+        </div>
+        {error && (
+          <p
+            role="alert"
+            className="mt-3 text-sm text-[var(--color-status-danger)]"
+          >
+            {error}
+          </p>
+        )}
+        <div className="mt-5 flex shrink-0 items-center justify-between gap-3">
+          <Button variant="ghost" className="border-0" onClick={finish}>
+            Skip setup
+          </Button>
+          <div className="flex gap-2">
+            {step > 0 && (
+              <Button
+                variant="secondary"
+                className="ui-border-control [--ui-border-color:var(--color-border-strong)]"
+                onClick={() => setStep((value) => value - 1)}
+              >
+                <ArrowLeft size={14} />
+                Back
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              className="ui-border-control [--ui-border-color:var(--color-border-strong)]"
+              onClick={() =>
+                step === 3 ? finish() : setStep((value) => value + 1)
+              }
+            >
+              {step === 3 ? (
+                <>
+                  <Check size={14} />
+                  Start chatting
+                </>
+              ) : (
+                <>
+                  Continue
+                  <ArrowRight size={14} />
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

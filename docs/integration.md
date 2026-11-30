@@ -1,0 +1,57 @@
+# Use the UI in your app
+
+The package is named `@nebula/runtime-ui`. It is distributed as a compiled local archive; see [packaging](packaging.md). Install React and React DOM at versions compatible with the package's peer dependencies.
+
+## Mount a workspace
+
+```tsx
+import { RuntimeWorkspace } from '@nebula/runtime-ui/workspace'
+import type { RuntimeTransport } from '@nebula/runtime-ui/transport'
+import '@nebula/runtime-ui/styles.css'
+
+export function App({ transport }: { transport: RuntimeTransport }) {
+  return <RuntimeWorkspace transport={transport} />
+}
+```
+
+Your application supplies the transport. It handles requests, streaming, authentication and routing to an Agent. The UI uses Runtime API version 1.
+
+A browser application can use `createHttpRuntimeTransport` with its authenticated gateway. Desktop can use `createLocalRuntimeTransport` for its local Agent. Both are exported from `@nebula/runtime-ui/transport`.
+
+## Styles
+
+Import `@nebula/runtime-ui/styles.css`. The package contains compiled CSS; consumers do not need to compile this repository's TypeScript or GLSL.
+
+If your app also builds Tailwind utilities, add this to a stylesheet inside its `src/` directory, adjusting the relative path if needed:
+
+```css
+@import "tailwindcss";
+@source "../node_modules/@nebula/runtime-ui/dist";
+```
+
+This keeps your app's base utilities from overriding the package's responsive styles.
+
+## Native features and preferences
+
+`configureRuntimeHostServices` supplies optional file pickers, clipboard images, external-link handling and preference storage. Configure it once before mounting the workspace. Without overrides, the UI uses browser defaults for preferences and links.
+
+The host supplies native integration and account access. Keep those details out of shared components.
+
+## Usage views
+
+`PersonalDashboard` accepts a `UsageDataSource` from its host. Import both from `@nebula/runtime-ui/dashboard`. Local usage stays local; the UI does not synchronize accounts across devices.
+
+The personal dashboard needs `GET /usage?days=7|30|90`. An older runtime may not provide it. Usage views distinguish subscription activity, estimated API costs and missing usage reports.
+
+## Package entry points
+
+| Import | Contents |
+| --- | --- |
+| `@nebula/runtime-ui` | Workspace and shared exports |
+| `/workspace` | Workspace and host interfaces |
+| `/primitives` | Shared controls and layout components |
+| `/transport` | Runtime requests and streaming |
+| `/dashboard` | Personal usage views and data interfaces |
+| `/theme`, `/brand`, `/shader`, `/code` | Theme, logo, background and code blocks |
+| `/testing` | Mock runtime fixtures |
+| `/styles.css` | Compiled styles |

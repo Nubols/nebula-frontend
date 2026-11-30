@@ -1,0 +1,72 @@
+import { useState } from 'react'
+import { SearchField } from './search-field'
+import type { ModelInfo } from '../../lib/api'
+import { ModelOption } from './runtime-metadata'
+import { filterModels, MODEL_SEARCH_THRESHOLD, shortModelName } from './runtime-metadata-utils'
+
+export function ModelSearchField({ value, onChange, onSubmit }: {
+  value: string
+  onChange: (value: string) => void
+  onSubmit?: () => void
+}) {
+  return <SearchField value={value} onChange={onChange} onSubmit={onSubmit} placeholder="Search models" />
+}
+
+export function ModelSearchEmpty() {
+  return <p className="px-2.5 py-2 text-[12px] text-[var(--color-text-disabled)]">No matching models</p>
+}
+
+export function ModelSelectionList({
+  models,
+  defaultModel,
+  value,
+  onChange,
+}: {
+  models: ModelInfo[]
+  defaultModel: string
+  value: string | null
+  onChange: (value: string | 'default') => void
+}) {
+  const [query, setQuery] = useState('')
+  const searchable = models.length > MODEL_SEARCH_THRESHOLD
+  const activeQuery = searchable ? query : ''
+  const defaultInfo = models.find((item) => item.slug === defaultModel) ?? { slug: defaultModel, display_name: undefined }
+  const showDefault = Boolean(defaultModel) && filterModels([defaultInfo], activeQuery).length > 0
+  const others = filterModels(models.filter((item) => item.slug !== defaultModel), activeQuery)
+  return (
+    <>
+      {searchable ? (
+        <ModelSearchField
+          value={query}
+          onChange={setQuery}
+          onSubmit={() => {
+            if (showDefault) onChange('default')
+            else if (others[0]) onChange(others[0].slug)
+          }}
+        />
+      ) : null}
+      <div className="model-selector-scrollbar -mx-1.5 mt-1.5 max-h-52 overflow-y-auto">
+        {showDefault ? (
+          <ModelOption
+            model={defaultModel}
+            provider={defaultInfo.provider}
+            title={defaultInfo.display_name?.trim() || shortModelName(defaultModel)}
+            active={value === null || value === defaultModel}
+            onClick={() => onChange('default')}
+          />
+        ) : null}
+        {others.map((item) => (
+          <ModelOption
+            key={`${item.provider}:${item.slug}`}
+            model={item.slug}
+            provider={item.provider}
+            title={shortModelName(item.display_name || item.slug)}
+            active={value === item.slug}
+            onClick={() => onChange(item.slug)}
+          />
+        ))}
+        {!showDefault && others.length === 0 ? <ModelSearchEmpty /> : null}
+      </div>
+    </>
+  )
+}

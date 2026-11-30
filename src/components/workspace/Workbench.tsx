@@ -1,0 +1,997 @@
+import { useLayoutEffect, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { Tree, type NodeRendererProps } from 'react-arborist'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import {
+  Check, ChevronDown, ChevronRight, Eye, File, FileCode2, Folder,
+  History, LoaderCircle, PanelRightClose, PanelRightOpen, Pencil, Redo2, RefreshCw, Save, Undo2,
+} from 'lucide-react'
+import { createElement as createSyntaxElement, type createElementProps } from 'react-syntax-highlighter'
+import { refractor } from 'refractor/all'
+import { SearchField } from '#nebula/components/ui/search-field'
+import { ScrollArea } from '#nebula/components/ui/scroll-area'
+import { Tabs, TabsList } from '#nebula/components/ui/tabs'
+import { WorkspaceTab } from '#nebula/components/ui/workspace-tab'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '#nebula/components/ui/popover'
+import { cn } from '#nebula/lib/utils'
+import { menuItemVariants } from '../ui/floating-variants'
+import { DEFAULT_WORKSPACE_ROOT, initialWorkspaceDirectory, resolveWorkspaceDirectory, type ResolvedWorkspaceDirectory } from '#nebula/lib/workspacePath'
+import { useThemePreference } from '#nebula/theme/theme'
+import {
+  fetchSystemPrompt, fetchWorkspaceChange, fetchWorkspaceChanges, fetchWorkspaceFile,
+  fetchWorkspaceFiles, mutateWorkspaceChange, saveWorkspaceFile,
+  type SystemPromptPayload, type WorkspaceChange, type WorkspaceFileContent,
+  type WorkspaceFileEntry,
+} from '#nebula/lib/api'
+import { parseUnifiedDiff } from '#nebula/lib/toolPresentation'
+import { splitSyntaxNodesAtLineBreaks } from '#nebula/lib/workspaceSyntax'
+import { prismSyntaxStyle, codeTypography } from '#nebula/lib/syntaxTheme'
+import { DiffCodeContent } from '../ui/DiffCodeContent'
+import { WorkspaceCodeEditor } from './WorkspaceCodeEditor'
+import { ALL_REVIEW_TURNS, LATEST_REVIEW_TURN, changesForReviewTurn, groupReviewChangesByTurn, reviewTurnOptions, reviewTurnSelectionForChange, type ReviewTurnOption } from '#nebula/lib/reviewTurns'
+import type { ReviewChangeSelectionRequest } from '#nebula/lib/turnWorkspaceChanges'
+
+const FileIcon = lazy(() => import('@react-symbols/icons/utils').then(module => ({ default: module.FileIcon })))
+const explorerLayoutStyle = { '--workbench-explorer-width': 'min(18rem, max(0px, calc(100% - var(--workbench-content-reserve, 7rem))))' } as CSSProperties
+
+function FileAction({ label, onClick, disabled, children }: { label: string; onClick?: () => void; disabled?: boolean; children: ReactNode }) {
+  return <Tooltip>
+    <TooltipTrigger asChild><span className="inline-flex shrink-0">
+      <button type="button" aria-label={label} disabled={disabled} onClick={onClick}
+        className="grid size-6 place-items-center rounded text-[var(--color-text-primary)] hover:bg-[var(--color-surface-hover)] disabled:opacity-40">{children}</button>
+    </span></TooltipTrigger>
+    <TooltipContent side="bottom">{label}</TooltipContent>
+  </Tooltip>
+}
+
+export type { WorkbenchView } from '#nebula/components/workspace/WorkbenchMenu'
+import type { WorkbenchView } from '#nebula/components/workspace/WorkbenchMenu'
+
+export const WorkspaceWorkbench = memo(function WorkspaceWorkbench({
+  view,
+  active,
+  chatName,
+  reviewRevision,
+  cwd,
+  workspaceRoot,
+  terminalContent,
+  reviewSelectionRequest,
+  onReviewSelectionHandled,
+  onClose,
+}: {
+  view: WorkbenchView
+  active: boolean
+  chatName: string
+  reviewRevision?: string
+  cwd?: string
+  workspaceRoot?: string
+  terminalContent?: ReactNode | ((controls: { close: () => void; active: boolean }) => ReactNode)
+  reviewSelectionRequest?: ReviewChangeSelectionRequest | null
+  onReviewSelectionHandled?: (requestId: number) => void
+  onClose: () => void
+}) {
+  return (
+    <div className="relative flex h-full min-w-0 flex-1 overflow-hidden bg-[var(--color-surface-sidebar)] text-[var(--color-text-primary)]">
+        {view === 'system-prompt' && <SystemPromptView key={chatName} chatName={chatName} />}
+        {view === 'review' && <ReviewView key={chatName} chatName={chatName} workspaceRoot={workspaceRoot} active={active} reviewRevision={reviewRevision} selectionRequest={reviewSelectionRequest} onSelectionHandled={onReviewSelectionHandled} />}
+        {view === 'files' && <FilesView key={workspaceRoot || DEFAULT_WORKSPACE_ROOT} cwd={cwd} workspaceRoot={workspaceRoot} active={active} refreshRevision={reviewRevision} />}
+        {terminalContent && (
+          <div className={cn('absolute inset-0 min-h-0 min-w-0', view === 'terminal' ? 'flex' : 'hidden')}>
+            <div className="flex h-full min-h-0 min-w-0 flex-1">
+              {typeof terminalContent === 'function' ? terminalContent({ close: onClose, active: active && view === 'terminal' }) : terminalContent}
+            </div>
+          </div>
+        )}
+        {view === 'terminal' && !terminalContent && (
+          <div className="flex min-w-0 flex-1 items-center justify-center p-4 text-center text-sm text-[var(--color-text-muted)]"><p className="max-w-xs">Terminal is not available in this runtime.</p></div>
+        )}
+    </div>
+  )
+})
+
+function SystemPromptView({ chatName }: { chatName: string }) {
+  const [payload, setPayload] = useState<SystemPromptPayload | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let active = true
+    if (!chatName) return () => { active = false }
+    void fetchSystemPrompt(chatName)
+      .then(result => { if (active) setPayload(result) })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)) })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [chatName])
+
+  if (!chatName) return <WorkbenchEmpty>No active chat to inspect yet.</WorkbenchEmpty>
+  if (loading) return <WorkbenchLoading label="Loading system prompt" />
+  if (error) return <WorkbenchError error={error} />
+  if (!payload) return null
+  return (
+    <ScrollArea className="min-h-0 flex-1" viewportClassName="!overflow-x-auto">
+      <NumberedCodeContent content={payload.system_prompt} language="markdown" />
+      <section className="border-t border-[var(--color-border-subtle)] px-6 py-4">
+        <SectionLabel>Available tools</SectionLabel>
+        <NumberedCodeContent content={JSON.stringify(payload.tools, null, 2)} language="json" />
+      </section>
+    </ScrollArea>
+  )
+}
+
+function ReviewView({ chatName, workspaceRoot, active, reviewRevision, selectionRequest, onSelectionHandled }: {
+  chatName: string
+  workspaceRoot?: string
+  active: boolean
+  reviewRevision?: string
+  selectionRequest?: ReviewChangeSelectionRequest | null
+  onSelectionHandled?: (requestId: number) => void
+}) {
+  const reduceMotion = useReducedMotion()
+  const [changes, setChanges] = useState<WorkspaceChange[]>([])
+  const [selectedTurnId, setSelectedTurnId] = useState(LATEST_REVIEW_TURN)
+  const [selectedId, setSelectedId] = useState('')
+  const [selected, setSelected] = useState<WorkspaceChange | null>(null)
+  const [openIds, setOpenIds] = useState<string[]>([])
+  const [filter, setFilter] = useState('')
+  const [explorerOpen, setExplorerOpen] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [changing, setChanging] = useState(false)
+  const [error, setError] = useState('')
+  const turnSelectionMadeRef = useRef(false)
+  const [handledSelectionRequest, setHandledSelectionRequest] = useState(0)
+
+  const turnGroups = useMemo(() => groupReviewChangesByTurn(changes), [changes])
+  const turnOptions = useMemo(() => reviewTurnOptions(turnGroups, changes.length), [turnGroups, changes.length])
+  const turnChanges = useMemo(
+    () => changesForReviewTurn(changes, turnGroups, selectedTurnId),
+    [changes, turnGroups, selectedTurnId],
+  )
+  const selectedChange = selected?.id === selectedId
+    ? selected
+    : changes.find(change => change.id === selectedId) ?? null
+  const selectedTurnOption = turnOptions.find(option => option.value === selectedTurnId)
+  const turnPlaceholder = loading ? 'Loading turns…' : 'No changes yet'
+  const diff = useMemo(() => parseUnifiedDiff(selectedChange?.patch ?? ''), [selectedChange?.patch])
+
+  const requestedChange = selectionRequest?.chatName === chatName
+    && selectionRequest.requestId > handledSelectionRequest
+    ? changes.find(change => change.id === selectionRequest.changeId) : undefined
+  const requestedTurn = requestedChange ? reviewTurnSelectionForChange(turnGroups, requestedChange.id) : null
+  if (requestedChange && requestedTurn && selectionRequest) {
+    setHandledSelectionRequest(selectionRequest.requestId)
+    setSelectedTurnId(requestedTurn)
+    setOpenIds([requestedChange.id])
+    setSelectedId(requestedChange.id)
+    setSelected(requestedChange)
+    setFilter('')
+    setExplorerOpen(true)
+  } else {
+    if (selectedTurnId !== LATEST_REVIEW_TURN && selectedTurnId !== ALL_REVIEW_TURNS &&
+        !turnGroups.some(group => group.id === selectedTurnId)) setSelectedTurnId(LATEST_REVIEW_TURN)
+    const validIds = new Set(turnChanges.map(change => change.id))
+    if (openIds.some(id => !validIds.has(id))) setOpenIds(openIds.filter(id => validIds.has(id)))
+    if (selectedId && !validIds.has(selectedId)) setSelectedId('')
+  }
+
+  useEffect(() => {
+    if (!selectionRequest || selectionRequest.requestId !== handledSelectionRequest) return
+    turnSelectionMadeRef.current = true
+    onSelectionHandled?.(handledSelectionRequest)
+  }, [selectionRequest, handledSelectionRequest, onSelectionHandled])
+
+  useEffect(() => {
+    let current = true
+    let request = 0
+    if (!chatName || !active) return () => { current = false }
+    const load = () => {
+      const currentRequest = ++request
+      void fetchWorkspaceChanges(chatName)
+      .then(next => {
+        if (!current || currentRequest !== request) return
+        setChanges(next)
+        setError('')
+        if (!turnSelectionMadeRef.current) {
+          const latest = groupReviewChangesByTurn(next)[0]?.changes ?? []
+          const first = latest[0]
+          setSelectedId(current => latest.some(change => change.id === current)
+            ? current : first?.id ?? '')
+          setOpenIds(current => current.some(id => latest.some(change => change.id === id))
+            ? current : first ? [first.id] : [])
+          if (first) setSelected(current => latest.some(change => change.id === current?.id) ? current : first)
+        }
+      })
+      .catch(reason => { if (current && currentRequest === request) setError(reason instanceof Error ? reason.message : String(reason)) })
+      .finally(() => { if (current && currentRequest === request) setLoading(false) })
+    }
+    load()
+    // The abort UI completes before the runtime has necessarily finished
+    // recording the last edit. Retry once without polling during streaming.
+    const retry = reviewRevision?.split('|')[0].endsWith(':stopped') ? window.setTimeout(load, 600) : null
+    return () => { current = false; if (retry !== null) window.clearTimeout(retry) }
+  }, [chatName, reviewRevision, active])
+  const [previousDetail, setPreviousDetail] = useState({ selectedId, changes })
+  if (previousDetail.selectedId !== selectedId || previousDetail.changes !== changes) {
+    setPreviousDetail({ selectedId, changes })
+    setDetailLoading(Boolean(selectedId))
+    setSelected(changes.find(change => change.id === selectedId) ?? null)
+  }
+  useEffect(() => {
+    if (!selectedId) return
+    let active = true
+    void fetchWorkspaceChange(selectedId)
+      .then(change => { if (active && change?.id === selectedId) setSelected(change) })
+      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : String(reason)) })
+      .finally(() => { if (active) setDetailLoading(false) })
+    return () => { active = false }
+  }, [selectedId, changes])
+
+  const openChange = (id: string) => {
+    setOpenIds(current => current.includes(id) ? current : [...current, id])
+    setSelectedId(id)
+    setSelected(changes.find(change => change.id === id) ?? null)
+  }
+
+  const closeChange = (id: string) => {
+    const index = openIds.indexOf(id)
+    const next = openIds.filter(openId => openId !== id)
+    setOpenIds(next)
+    if (selectedId === id) setSelectedId(next[Math.max(0, index - 1)] ?? next[0] ?? '')
+  }
+
+  const changeStatus = async () => {
+    if (!selectedChange || changing) return
+    setChanging(true)
+    setError('')
+    try {
+      const updated = await mutateWorkspaceChange(selectedChange.id, selectedChange.status === 'reverted' ? 'unrevert' : 'revert')
+      setSelected(updated)
+      setChanges(current => current.map(change => change.id === updated.id ? { ...change, status: updated.status } : change))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setChanging(false)
+    }
+  }
+
+  if (!chatName) return <WorkbenchEmpty>No active chat to review yet.</WorkbenchEmpty>
+  const visibleChanges = turnChanges.filter(change => change.path.toLowerCase().includes(filter.trim().toLowerCase()))
+  const baseName = (path: string) => path.split('/').at(-1) || path
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3">
+        <ReviewTurnSelector
+          value={selectedTurnId}
+          label={selectedTurnOption?.label ?? turnPlaceholder}
+          options={turnOptions}
+          onChange={value => {
+            turnSelectionMadeRef.current = true
+            setSelectedTurnId(value)
+            setOpenIds([])
+            setSelectedId('')
+            setSelected(null)
+            setFilter('')
+          }}
+        />
+        {selectedChange && (
+            <button
+              type="button"
+              onClick={() => { void changeStatus() }}
+              disabled={changing}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
+            >
+              {changing
+                ? <LoaderCircle size={11} className="animate-spin" />
+                : selectedChange.status === 'reverted' ? <Redo2 size={11} /> : <Undo2 size={11} />}
+              {changing ? 'Updating…' : selectedChange.status === 'reverted' ? 'Unrevert' : 'Revert'}
+            </button>
+        )}
+        <button
+          type="button"
+          aria-label={explorerOpen ? 'Collapse changed files' : 'Expand changed files'}
+          aria-expanded={explorerOpen}
+          onClick={() => setExplorerOpen(open => !open)}
+          className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring-color)]"
+        >
+          {explorerOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
+        </button>
+      </div>
+      <div className="relative flex min-h-0 min-w-0 flex-1" style={explorerLayoutStyle}>
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <Tabs value={selectedId} onValueChange={openChange} className="min-w-0">
+            <TabsList
+              aria-label="Open changed files"
+              className={cn(
+                'relative flex h-12 w-full shrink-0 items-stretch overflow-x-auto overscroll-x-contain !max-w-none !rounded-none !bg-[var(--color-surface-sidebar)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                openIds.length > 0 && 'after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-0 after:h-px after:bg-[var(--color-border-subtle)]',
+              )}
+            >
+              <AnimatePresence initial={false}>
+                {openIds.filter(id => turnChanges.some(change => change.id === id)).map(id => {
+                  const change = changes.find(item => item.id === id)
+                  if (!change) return null
+                  return (
+                    <motion.div
+                      key={id}
+                      className="flex h-full shrink-0 overflow-hidden"
+                      initial={{ width: 0, opacity: 0 }}
+                      animate={{ width: 'auto', opacity: 1 }}
+                      exit={{ width: 0, opacity: 0, pointerEvents: 'none' }}
+                      transition={{ duration: reduceMotion ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <WorkspaceTab
+                        value={id}
+                        label={baseName(change.path)}
+                        fullPath={change.absolute_path ?? `${workspaceRoot || DEFAULT_WORKSPACE_ROOT}/${change.path}`}
+                        selected={selectedId === id}
+                        onClose={() => closeChange(id)}
+                        className={cn('max-w-56', selectedId === id && 'relative z-10')}
+                      />
+                    </motion.div>
+                  )
+                })}
+              </AnimatePresence>
+            </TabsList>
+          </Tabs>
+          {error && <div role="alert" className="border-b border-[var(--color-border-subtle)] px-4 py-2 text-xs text-[var(--color-status-danger)]">{error}</div>}
+          <div className="model-selector-scrollbar min-h-0 flex-1 overflow-auto">
+            {detailLoading ? <WorkbenchLoading label="Loading diff" className="min-h-20 p-4" />
+              : selectedChange && diff.length > 0 ? <DiffCodeContent lines={diff} path={selectedChange.path} className="py-4" />
+                : <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--color-text-muted)]">
+                  {loading ? 'Loading workspace changes…' : turnChanges.length === 0 ? 'No tracked file changes for this turn.' : selectedChange ? 'No diff content for this file.' : 'Select a changed file to inspect its diff.'}
+                </div>}
+          </div>
+        </main>
+        <aside
+          aria-label="Changed files"
+          aria-hidden={!explorerOpen}
+          inert={!explorerOpen}
+          className={cn(
+            'absolute inset-y-0 right-0 z-20 overflow-hidden border-l border-[var(--color-border-subtle)] bg-[var(--color-surface-sidebar)] shadow-[var(--shadow-sidebar-right)]',
+            'transition-[width,translate,opacity] duration-300 ease-in-out motion-reduce:transition-none',
+            explorerOpen
+              ? 'w-[var(--workbench-explorer-width)] translate-x-0 opacity-100'
+              : 'pointer-events-none w-0 translate-x-3 border-l-transparent opacity-0',
+          )}
+        >
+          <div className="flex h-full min-w-0 w-full flex-col">
+            <SearchField value={filter} onChange={setFilter} placeholder="Search changed files" className="m-2" />
+            <div className="min-h-0 flex-1 px-2 pb-2">
+              <ScrollArea className="h-full w-full min-w-0">
+                {visibleChanges.length > 0 ? visibleChanges.map(change => (
+                  <div key={change.id} className="mb-0.5 h-9 w-full">
+                    <button
+                      type="button"
+                      onClick={() => openChange(change.id)}
+                      className={cn(
+                        'flex h-full w-full items-center gap-1.5 rounded-xl px-2 text-left text-xs transition-colors',
+                        selectedId === change.id
+                          ? 'bg-[var(--color-surface-tab-selected)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-tab-selected)]'
+                          : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
+                      )}
+                    >
+                      <Suspense fallback={<FileCode2 size={14} className="shrink-0 text-[var(--color-text-subtle)]" />}>
+                        <FileIcon fileName={baseName(change.path)} autoAssign width={14} height={14} aria-hidden="true" className="size-3.5 shrink-0" />
+                      </Suspense>
+                      <span className="min-w-0 flex-1 truncate">{change.path}</span>
+                      {/* Right inset matches the dot's vertical spacing in the row. */}
+                      <span className={cn('mr-[7px] size-1.5 shrink-0 rounded-full', change.status === 'reverted' ? 'bg-[var(--color-status-warning)]' : 'bg-[var(--color-status-success)]')} />
+                    </button>
+                  </div>
+                )) : (
+                  <div className="px-2 py-3 text-xs text-[var(--color-text-muted)]">
+                    {loading ? 'Loading changed files…' : filter ? 'No matching files.' : 'No changed files.'}
+                  </div>
+                )}
+              </ScrollArea>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function ReviewTurnSelector({
+  value,
+  label,
+  options,
+  onChange,
+}: {
+  value: string
+  label: string
+  options: ReviewTurnOption[]
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Review turn: ${label}`}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          className="flex h-8 min-w-0 max-w-[min(18rem,60vw)] items-center gap-1.5 rounded-md px-2 text-left text-[11px] text-[var(--color-text-muted)] outline-none transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] focus-visible:ring-1 focus-visible:ring-[var(--focus-ring-color)]"
+        >
+          <History size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
+          <span className="truncate">{label}</span>
+          <ChevronDown size={12} className={cn('shrink-0 text-[var(--color-text-disabled)] transition-transform', open && 'rotate-180')} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="bottom" className="w-60 p-1">
+        <div role="listbox" aria-label="Choose review turn">
+          {options.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              onClick={() => { onChange(option.value); setOpen(false) }}
+              className={cn(menuItemVariants({ selected: option.value === value }), 'justify-between gap-3')}
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">{option.label}</span>
+                <span className="text-[10px] text-[var(--color-text-disabled)]">{option.detail}</span>
+              </span>
+              <Check size={13} className={cn('shrink-0', option.value === value ? 'opacity-100' : 'opacity-0')} />
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+interface FileTreeNode extends WorkspaceFileEntry {
+  children?: FileTreeNode[]
+}
+
+function makeNodes(entries: WorkspaceFileEntry[]): FileTreeNode[] {
+  return entries.map(entry => ({ ...entry, ...(entry.type === 'directory' ? { children: [] } : {}) }))
+}
+
+function updateDirectory(nodes: FileTreeNode[], path: string, children: FileTreeNode[]): FileTreeNode[] {
+  if (path === '.') return children
+  return nodes.map(node => node.path === path
+    ? { ...node, children }
+    : node.children ? { ...node, children: updateDirectory(node.children, path, children) } : node)
+}
+
+function FileTreeRow({
+  node,
+  style,
+  onOpenDirectory,
+  onSelectFile,
+  loading,
+}: NodeRendererProps<FileTreeNode> & {
+  onOpenDirectory: (path: string) => void
+  onSelectFile: (path: string) => void
+  loading: boolean
+}) {
+  const directory = node.data.type === 'directory'
+  const select = (event: MouseEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+    node.handleClick(event)
+    if (directory) {
+      if (!node.isOpen && !node.data.children?.length) onOpenDirectory(node.data.path)
+      node.toggle()
+    } else onSelectFile(node.data.path)
+  }
+  return (
+    <div
+      style={style as CSSProperties}
+      onClick={select}
+      className="h-full w-full pb-0.5"
+    >
+      <div className={cn(
+        'flex h-full min-w-0 items-center gap-1.5 rounded-xl px-2 text-xs text-[var(--color-text-secondary)] transition-colors',
+        node.isSelected
+          ? 'bg-[var(--color-surface-tab-selected)] text-[var(--color-text-primary)] hover:bg-[var(--color-surface-tab-selected)]'
+          : 'hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
+      )}>
+        {directory
+          ? <span className="grid size-3.5 shrink-0 place-items-center text-[var(--color-text-muted)]">
+              {loading ? <LoaderCircle size={14} className="animate-spin" /> : node.isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </span>
+          : <Suspense fallback={<FileCode2 size={14} className="shrink-0 text-[var(--color-text-subtle)]" />}>
+              <FileIcon fileName={node.data.name} autoAssign width={14} height={14} aria-hidden="true" className="size-3.5 shrink-0" />
+            </Suspense>}
+        <span className="min-w-0 truncate">{node.data.name}</span>
+      </div>
+    </div>
+  )
+}
+
+function FilesView({ cwd, workspaceRoot, active, refreshRevision }: { cwd?: string; workspaceRoot?: string; active: boolean; refreshRevision?: string }) {
+  const reduceMotion = useReducedMotion()
+  const [rootDirectory, setRootDirectory] = useState(() => initialWorkspaceDirectory(cwd, workspaceRoot))
+  const [pathDraft, setPathDraft] = useState(rootDirectory.absolutePath)
+  const [nodes, setNodes] = useState<FileTreeNode[]>([])
+  const [loaded, setLoaded] = useState<Set<string>>(() => new Set())
+  const [loadingPaths, setLoadingPaths] = useState<Set<string>>(() => new Set())
+  const [filter, setFilter] = useState('')
+  const [rootLoading, setRootLoading] = useState(true)
+  const [pathError, setPathError] = useState('')
+  const [selectedPath, setSelectedPath] = useState('')
+  const [openPaths, setOpenPaths] = useState<string[]>([])
+  const [file, setFile] = useState<WorkspaceFileContent | null>(null)
+  const [fileCache, setFileCache] = useState<Record<string, WorkspaceFileContent>>({})
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [previewPath, setPreviewPath] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [diskChanged, setDiskChanged] = useState<Set<string>>(() => new Set())
+  const [manualRevision, setManualRevision] = useState(0)
+  const [explorerOpen, setExplorerOpen] = useState(true)
+  const selectedFileRef = useRef('')
+  const [fileLoading, setFileLoading] = useState(false)
+  const [error, setError] = useState('')
+  const treeContainer = useRef<HTMLDivElement>(null)
+  const rootRequest = useRef(0)
+  const refreshSeen = useRef(`${refreshRevision}:${manualRevision}`)
+  const latestFiles = useRef({ rootDirectory, loaded, openPaths, fileCache, drafts, selectedPath })
+  useLayoutEffect(() => { latestFiles.current = { rootDirectory, loaded, openPaths, fileCache, drafts, selectedPath } }, [rootDirectory, loaded, openPaths, fileCache, drafts, selectedPath])
+  const [treeSize, setTreeSize] = useState({ width: 260, height: 400 })
+
+  useEffect(() => {
+    const container = treeContainer.current
+    if (!container || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      const bounds = container.getBoundingClientRect()
+      setTreeSize({ width: Math.max(1, bounds.width), height: Math.max(100, bounds.height) })
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+
+  const navigateToDirectory = useCallback(async (directory: ResolvedWorkspaceDirectory) => {
+    const request = ++rootRequest.current
+    setRootLoading(true)
+    setPathError('')
+    setError('')
+    try {
+      const entries = makeNodes(await fetchWorkspaceFiles(directory.relativePath))
+      if (request !== rootRequest.current) return
+      setRootDirectory(directory)
+      setPathDraft(directory.absolutePath)
+      setNodes(entries)
+      setLoaded(new Set([directory.relativePath]))
+      setLoadingPaths(new Set())
+      setFilter('')
+    } catch (reason) {
+      if (request === rootRequest.current)
+        setPathError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      if (request === rootRequest.current) setRootLoading(false)
+    }
+  }, [])
+
+  const [previousDirectory, setPreviousDirectory] = useState({ cwd, workspaceRoot })
+  if (previousDirectory.cwd !== cwd || previousDirectory.workspaceRoot !== workspaceRoot) {
+    setPreviousDirectory({ cwd, workspaceRoot })
+    setPathDraft(initialWorkspaceDirectory(cwd, workspaceRoot).absolutePath)
+    setRootLoading(true)
+    setPathError('')
+    setError('')
+  }
+  useEffect(() => {
+    const directory = initialWorkspaceDirectory(cwd, workspaceRoot)
+    const request = ++rootRequest.current
+    let cancelled = false
+    void fetchWorkspaceFiles(directory.relativePath).then(result => {
+      if (cancelled || request !== rootRequest.current) return
+      setRootDirectory(directory)
+      setPathDraft(directory.absolutePath)
+      setNodes(makeNodes(result))
+      setLoaded(new Set([directory.relativePath]))
+      setLoadingPaths(new Set())
+      setFilter('')
+    }).catch(reason => {
+      if (!cancelled && request === rootRequest.current) setPathError(reason instanceof Error ? reason.message : String(reason))
+    }).finally(() => { if (!cancelled && request === rootRequest.current) setRootLoading(false) })
+    return () => { cancelled = true }
+  }, [cwd, workspaceRoot])
+
+  useEffect(() => {
+    const revision = `${refreshRevision}:${manualRevision}`
+    if (!active || rootLoading || refreshSeen.current === revision) return
+    refreshSeen.current = revision
+    let current = true
+    const { rootDirectory: directory, loaded: loadedPaths, openPaths: files } = latestFiles.current
+    const navigation = rootRequest.current
+    const paths = [directory.relativePath, ...[...loadedPaths].filter(path => path !== directory.relativePath)]
+    void Promise.all(paths.map(async path => {
+      try { return { path, entries: makeNodes(await fetchWorkspaceFiles(path)) } }
+      catch { return null }
+    })).then(results => {
+      if (!current || navigation !== rootRequest.current || !results[0]) return
+      let next = results[0].entries
+      for (const result of results.slice(1).filter(result => result !== null)
+        .sort((a, b) => a.path.split('/').length - b.path.split('/').length))
+        next = updateDirectory(next, result.path, result.entries)
+      setNodes(next)
+    })
+    void Promise.all(files.map(async path => {
+      try { return { path, result: await fetchWorkspaceFile(path) } }
+      catch (reason) { return { path, error: reason instanceof Error ? reason.message : String(reason) } }
+    })).then(results => {
+      if (!current || navigation !== rootRequest.current) return
+      for (const refreshed of results) {
+        const { path } = refreshed
+        if ('error' in refreshed) {
+          if (latestFiles.current.selectedPath === path) setError(refreshed.error ?? 'Cannot refresh file')
+          continue
+        }
+        const { result } = refreshed
+        const { drafts: currentDrafts, fileCache: cached, selectedPath: selected } = latestFiles.current
+        if (currentDrafts[path] !== undefined && currentDrafts[path] !== cached[path]?.content) {
+          if (result.content !== cached[path]?.content)
+            setDiskChanged(previous => new Set(previous).add(path))
+          continue
+        }
+        setFileCache(previous => ({ ...previous, [path]: result }))
+        setDrafts(previous => ({ ...previous, [path]: result.content }))
+        if (selected === path) { setFile(result); setError('') }
+      }
+    })
+    return () => { current = false }
+  }, [active, refreshRevision, manualRevision, rootLoading])
+
+  const loadDirectory = useCallback(async (path: string) => {
+    if (loaded.has(path) || loadingPaths.has(path)) return
+    setLoadingPaths(current => new Set(current).add(path))
+    setError('')
+    try {
+      const entries = makeNodes(await fetchWorkspaceFiles(path))
+      setNodes(current => updateDirectory(current, path, entries))
+      setLoaded(current => new Set(current).add(path))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setLoadingPaths(current => {
+        const next = new Set(current)
+        next.delete(path)
+        return next
+      })
+    }
+  }, [loaded, loadingPaths])
+
+  const submitPath = () => {
+    try {
+      const directory = resolveWorkspaceDirectory(pathDraft, workspaceRoot || DEFAULT_WORKSPACE_ROOT)
+      void navigateToDirectory(directory)
+    } catch (reason) {
+      rootRequest.current++
+      setRootLoading(false)
+      setPathError(reason instanceof Error ? reason.message : String(reason))
+    }
+  }
+
+  const selectFile = async (path: string) => {
+    selectedFileRef.current = path
+    setSelectedPath(path)
+    setOpenPaths(current => current.includes(path) ? current : [...current, path])
+    setFile(fileCache[path] ?? null)
+    setError('')
+    if (fileCache[path]) { setFileLoading(false); return }
+    setFileLoading(true)
+    try {
+      const result = await fetchWorkspaceFile(path)
+      if (selectedFileRef.current === path) setFile(result)
+      setFileCache(current => ({ ...current, [path]: result }))
+      setDrafts(current => current[path] === undefined ? { ...current, [path]: result.content } : current)
+    }
+    catch (reason) {
+      if (selectedFileRef.current === path)
+        setError(reason instanceof Error ? reason.message : String(reason))
+    }
+    finally { if (selectedFileRef.current === path) setFileLoading(false) }
+  }
+
+  const closeFile = (path: string) => {
+    if (drafts[path] !== undefined && drafts[path] !== fileCache[path]?.content &&
+        !window.confirm(`Discard unsaved changes to ${path}?`)) return
+    setDrafts(current => { const next = { ...current }; delete next[path]; return next })
+    if (previewPath === path) setPreviewPath('')
+    const index = openPaths.indexOf(path)
+    const next = openPaths.filter(openPath => openPath !== path)
+    setOpenPaths(next)
+    if (selectedPath !== path) return
+    const nextPath = next[Math.max(0, index - 1)] ?? next[0] ?? ''
+    selectedFileRef.current = nextPath
+    setSelectedPath(nextPath)
+    setFile(nextPath ? fileCache[nextPath] ?? null : null)
+    setFileLoading(false)
+    setError('')
+    if (nextPath && !fileCache[nextPath]) void selectFile(nextPath)
+  }
+
+  const baseName = (path: string) => path.split('/').at(-1) || path
+
+  const draft = selectedPath && file ? drafts[selectedPath] ?? file.content : ''
+  const dirty = Boolean(file && draft !== file.content)
+  const saveFile = async (nextContent = draft) => {
+    if (!file || !selectedPath || nextContent === file.content || saving) return
+    const path = selectedPath
+    setSaving(true)
+    setError('')
+    try {
+      const saved = await saveWorkspaceFile(path, nextContent, file.content)
+      setFileCache(current => ({ ...current, [path]: saved }))
+      setDrafts(current => ({ ...current, [path]: saved.content }))
+      if (selectedFileRef.current === path) setFile(saved)
+      setDiskChanged(current => { const next = new Set(current); next.delete(path); return next })
+      setManualRevision(value => value + 1)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    } finally { setSaving(false) }
+  }
+
+  const reloadFile = async () => {
+    if (!selectedPath) return
+    if (dirty && !window.confirm(`Discard unsaved changes to ${selectedPath} and reload from disk?`)) return
+    const path = selectedPath
+    setFileLoading(true)
+    setError('')
+    try {
+      const next = await fetchWorkspaceFile(path)
+      setFileCache(current => ({ ...current, [path]: next }))
+      setDrafts(current => ({ ...current, [path]: next.content }))
+      if (selectedFileRef.current === path) setFile(next)
+      setDiskChanged(current => { const updated = new Set(current); updated.delete(path); return updated })
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
+    finally { setFileLoading(false) }
+  }
+
+  const ext = selectedPath.split('.').at(-1)?.toLowerCase()
+  const markdown = ['md', 'mdx', 'markdown'].includes(ext ?? '')
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--color-border-subtle)] px-3">
+        <Folder size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
+        <input
+          aria-label="Workspace directory"
+          aria-invalid={Boolean(pathError)}
+          value={pathDraft}
+          onChange={event => { setPathDraft(event.target.value); setPathError('') }}
+          onKeyDown={event => {
+            if (event.key === 'Enter') { event.preventDefault(); submitPath() }
+            else if (event.key === 'Escape') { setPathDraft(rootDirectory.absolutePath); setPathError('') }
+          }}
+          placeholder={rootDirectory.absolutePath}
+          className="h-8 min-w-0 flex-1 rounded border-0 bg-transparent px-1 font-mono text-[11px] text-[var(--color-text-muted)] outline-none shadow-none focus:border-0 focus-visible:outline-none focus-visible:ring-0 aria-invalid:text-[var(--color-status-danger)]"
+        />
+        {rootLoading && <LoaderCircle size={13} className="shrink-0 animate-spin text-[var(--color-text-subtle)]" aria-label="Loading directory" />}
+        <button type="button" aria-label="Refresh workspace files" onClick={() => setManualRevision(value => value + 1)} className="grid size-7 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)]"><RefreshCw size={14} /></button>
+        <button
+          type="button"
+          aria-label={explorerOpen ? 'Collapse file explorer' : 'Expand file explorer'}
+          aria-expanded={explorerOpen}
+          onClick={() => setExplorerOpen(open => !open)}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring-color)]"
+        >
+          {explorerOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}
+        </button>
+      </div>
+      <div className="relative flex min-h-0 min-w-0 flex-1" style={{
+        ...explorerLayoutStyle,
+        '--workbench-content-reserve': `${Math.max(128, 30 + 28 * (2 + Number(markdown) + Number(dirty) + Number(diskChanged.has(selectedPath))))}px`,
+      } as CSSProperties}>
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <Tabs
+            value={selectedPath}
+            onValueChange={path => { void selectFile(path) }}
+            className="min-w-0"
+          >
+            <TabsList
+              aria-label="Open files"
+              className={cn(
+                'relative flex h-12 w-full shrink-0 items-stretch overflow-x-auto overscroll-x-contain !max-w-none !rounded-none !bg-[var(--color-surface-sidebar)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                openPaths.length > 0 && 'after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-0 after:h-px after:bg-[var(--color-border-subtle)]',
+              )}
+            >
+              <AnimatePresence initial={false}>
+                {openPaths.map(path => (
+                  <motion.div
+                    key={path}
+                    className="flex h-full shrink-0 overflow-hidden"
+                    initial={{ width: 0, opacity: 0 }}
+                    animate={{ width: 'auto', opacity: 1 }}
+                    exit={{ width: 0, opacity: 0, pointerEvents: 'none' }}
+                    transition={{ duration: reduceMotion ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <WorkspaceTab
+                      value={path}
+                      label={baseName(path)}
+                      fullPath={`${workspaceRoot || DEFAULT_WORKSPACE_ROOT}/${path}`}
+                      selected={selectedPath === path}
+                      onClose={() => closeFile(path)}
+                      className={cn('max-w-56', selectedPath === path && 'relative z-10')}
+                    />
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </TabsList>
+          </Tabs>
+          {error && file && <div role="alert" className="border-b border-[var(--color-border-subtle)] px-4 py-2 text-xs text-[var(--color-status-danger)]">{error}</div>}
+          <div className="relative min-h-0 flex-1">
+            {file && !file.binary && <TooltipProvider delayDuration={250}><div
+              style={{ right: explorerOpen ? 'calc(var(--workbench-explorer-width) + .75rem)' : '.75rem', maxWidth: explorerOpen ? 'calc(100% - var(--workbench-explorer-width) - 1.5rem)' : 'calc(100% - 1.5rem)' }}
+              className="absolute top-3 z-10 flex flex-nowrap justify-end items-center gap-1 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface-panel)]/95 p-1 text-[11px] text-[var(--color-text-muted)] shadow-sm transition-[right,max-width] duration-300 motion-reduce:transition-none">
+              {diskChanged.has(selectedPath) && <Tooltip><TooltipTrigger asChild><span role="status" aria-label="Changed on disk" className="grid size-6 place-items-center text-[var(--color-status-danger)]"><History size={12} /></span></TooltipTrigger><TooltipContent>Changed on disk</TooltipContent></Tooltip>}
+              {dirty && <FileAction label="Discard unsaved changes" onClick={() => setDrafts(current => ({ ...current, [selectedPath]: file.content }))}><Undo2 size={12} /></FileAction>}
+              <FileAction label="Reload file" onClick={() => { void reloadFile() }}><RefreshCw size={12} /></FileAction>
+              <FileAction label={saving ? 'Saving file' : dirty ? 'Save unsaved changes' : 'Save file'} disabled={!dirty || saving} onClick={() => { void saveFile() }}>{saving ? <LoaderCircle size={12} className="animate-spin" /> : <Save size={12} />}</FileAction>
+              {markdown && <FileAction label={previewPath === selectedPath ? 'Edit file' : 'Preview markdown'} onClick={() => setPreviewPath(current => current === selectedPath ? '' : selectedPath)}>{previewPath === selectedPath ? <Pencil size={12} /> : <Eye size={12} />}</FileAction>}
+            </div></TooltipProvider>}
+            <div className={cn('h-full', file && !file.binary && (!markdown || previewPath !== selectedPath) ? 'overflow-hidden' : 'model-selector-scrollbar overflow-auto')}>
+            {fileLoading ? <div className="flex h-full items-center justify-center gap-2 text-xs text-[var(--color-text-muted)]"><LoaderCircle size={14} className="animate-spin" />Loading file…</div>
+              : error && !file ? <WorkbenchError error={error} />
+                : !file ? <div className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--color-text-muted)]">Select a file to preview it.</div>
+                  : file.binary ? <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-[var(--color-text-muted)]"><File size={22} />This file cannot be previewed as text.</div>
+                    : markdown && previewPath === selectedPath ? <article className="workspace-markdown min-w-0 max-w-full px-8 py-6">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown>
+                    </article>
+                      : <WorkspaceCodeEditor key={selectedPath} content={draft} path={selectedPath} readOnly={saving} onChange={content => setDrafts(current => ({ ...current, [selectedPath]: content }))} onSave={content => { void saveFile(content) }} />}
+            </div>
+          </div>
+        </main>
+        <aside
+          aria-label="File explorer"
+          aria-hidden={!explorerOpen}
+          inert={!explorerOpen}
+          className={cn(
+            'absolute inset-y-0 right-0 z-20 overflow-hidden border-l border-[var(--color-border-subtle)] bg-[var(--color-surface-sidebar)] shadow-[var(--shadow-sidebar-right)]',
+            'transition-[width,translate,opacity] duration-300 ease-in-out motion-reduce:transition-none',
+            explorerOpen
+              ? 'w-[var(--workbench-explorer-width)] translate-x-0 opacity-100'
+              : 'pointer-events-none w-0 translate-x-3 border-l-transparent opacity-0',
+          )}
+        >
+          <div className="flex h-full min-w-0 w-full flex-col">
+            <SearchField value={filter} onChange={setFilter} placeholder="Search files" label="Search workspace files" className="m-2" />
+            {pathError && <div role="alert" className="px-3 pb-2 text-[10px] text-[var(--color-status-danger)]">{pathError}</div>}
+            {error && !file && <div className="px-3 pb-2 text-[10px] text-[var(--color-status-danger)]">{error}</div>}
+            <div className="min-h-0 flex-1 px-2 pb-2">
+              <div ref={treeContainer} className="h-full overflow-hidden">
+                {treeSize.height > 100 && (
+                  <Tree<FileTreeNode>
+                    className="model-selector-scrollbar"
+                    openByDefault={false}
+                    data={nodes}
+                    idAccessor="path"
+                    width={treeSize.width}
+                    height={treeSize.height}
+                    rowHeight={38}
+                    indent={15}
+                    overscanCount={6}
+                    searchTerm={filter}
+                    selection={selectedPath || undefined}
+                    disableDrag
+                    disableDrop
+                    disableEdit
+                    disableMultiSelection
+                  >
+                    {props => <FileTreeRow
+                      {...props}
+                      loading={loadingPaths.has(props.node.data.path)}
+                      onOpenDirectory={path => { void loadDirectory(path) }}
+                      onSelectFile={path => { void selectFile(path) }}
+                    />}
+                  </Tree>
+                )}
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+const NumberedCodeContent = memo(function NumberedCodeContent({ content, language }: { content: string; language: string }) {
+  const { resolvedTheme } = useThemePreference()
+  const syntaxStyle = prismSyntaxStyle(resolvedTheme)
+  const rows = useMemo(() => {
+    const syntaxTree = content.length <= 100_000 && refractor.registered(language)
+      ? refractor.highlight(content, language) : null
+    return syntaxTree
+      ? splitSyntaxNodesAtLineBreaks(syntaxTree.children as createElementProps['node'][])
+      : content.split('\n').map(line => [{ type: 'text' as const, value: line }])
+  }, [content, language])
+  const gutterWidth = `calc(${String(rows.length).length}ch + 1.25rem)`
+  return (
+    <pre
+      style={{
+        ...syntaxStyle['pre[class*="language-"]'],
+        boxSizing: 'border-box',
+        width: '100%',
+        maxWidth: '100%',
+        margin: 0,
+        padding: '1rem 1rem 1rem 0',
+        background: 'transparent',
+        ...codeTypography,
+        overflowX: 'hidden',
+        tabSize: 4,
+      }}
+    >
+      <code
+        style={{
+          ...syntaxStyle['code[class*="language-"]'],
+          display: 'block',
+          width: '100%',
+          maxWidth: '100%',
+          fontFamily: 'inherit',
+          whiteSpace: 'normal',
+          background: 'transparent',
+        }}
+      >
+        {rows.map((tokens, rowIndex) => (
+          <div
+            key={`line-${rowIndex + 1}`}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: `${gutterWidth} minmax(0, 1fr)`,
+              width: '100%',
+              minWidth: 0,
+              minHeight: '1.25rem',
+              lineHeight: '1.25rem',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                boxSizing: 'border-box',
+                width: '100%',
+                minWidth: 0,
+                paddingLeft: '0.5rem',
+                paddingRight: '0.75rem',
+                color: 'var(--color-text-disabled)',
+                textAlign: 'right',
+                whiteSpace: 'nowrap',
+                userSelect: 'none',
+              }}
+            >
+              {rowIndex + 1}
+            </span>
+            <span
+              style={{
+                display: 'block',
+                minWidth: 0,
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'break-word',
+              }}
+            >
+              {tokens.map((node, nodeIndex) => createSyntaxElement({
+                node,
+                stylesheet: syntaxStyle,
+                useInlineStyles: true,
+                key: `${rowIndex}-${nodeIndex}`,
+              }))}
+            </span>
+          </div>
+        ))}
+      </code>
+    </pre>
+  )
+})
+
+function WorkbenchLoading({ label, className }: { label: string; className?: string }) {
+  return <div role="status" aria-label={label} className={cn('flex flex-1 items-center justify-center gap-2 text-xs text-[var(--color-text-muted)]', className)}><LoaderCircle size={14} className="animate-spin" />{label}…</div>
+}
+
+function WorkbenchEmpty({ children }: { children: ReactNode }) {
+  return <div className="flex flex-1 items-center justify-center text-sm text-[var(--color-text-muted)]">{children}</div>
+}
+
+function WorkbenchError({ error }: { error: string }) {
+  return <div role="alert" className="m-auto max-w-lg px-6 py-8 text-center text-sm text-[var(--color-status-danger)]">{error}</div>
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-text-faint)]">{children}</h2>
+}

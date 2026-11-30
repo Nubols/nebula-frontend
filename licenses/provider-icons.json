@@ -1,0 +1,108 @@
+{
+  "upstream_revision": "8a1b2821bb768c484fe8da20c5e1838b6bf551a9",
+  "files": {
+    "src/assets/model-icons/companies/claude.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/claude.svg",
+      "sha256": "a3101f3047a119aa11825ad9369510f0c472428c8c52d420e31bc62db44a8364",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/deepseek.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/deepseek.svg",
+      "sha256": "deba5f98a5c1796e20fcac3149bcd7eb8a32f0bdd04d048819400b1f28bd1439",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/gemini.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/gemini-color.svg",
+      "sha256": "8ab0a9bafec11f7e69bcb9fc4ffd8f1bc927d1ddcbbb6ff36dee5ae8b5a9d602",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/grok.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/grok.svg",
+      "sha256": "9175fc90c22655160231976c849f25a03b888d7cc0e04c5f1b987b659bb07c95",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/hy.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/hunyuan-color.svg",
+      "sha256": "510e7bb438506b5aadfaf8b9551d1606efd5b4171161a64a64204c72a453658a",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/kimi-light.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/kimi.svg",
+      "sha256": "27c6fe3024371e7a5c72e7a54c0838878012b12ae714bb4f843678a6a0a801bf",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/kimi.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/kimi.svg",
+      "sha256": "74a7292aeb0220445d14c5d397d75760e2e8c6ed6a9e5fe4f3023471bf62a9ff",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/longcat.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/longcat.svg",
+      "sha256": "227f808520d700bc4dc762d8978a737ab149fb53cecb581d71548bacfd26722a",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/meituan.svg": {
+      "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/4d29a35c954699b389a834aacc97dd6e7e74143c/icons/meituan.svg",
+      "sha256": "c030f195b10a59303cce3e32c0e11c4e16b7bf6806a280cf88ede1702103303b",
+      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nebula theme",
+      "previous_sha256": "c030f195b10a59303cce3e32c0e11c4e16b7bf6806a280cf88ede1702103303b"
+    },
+    "src/assets/model-icons/companies/meta.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/meta-color.svg",
+      "sha256": "adf9f2c1a646ccd3a37ca8c2e7e5985d64630cd633f4b95fba393d1d44e0578c",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/minimax.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/minimax.svg",
+      "sha256": "7f7187fa6d9b341ac5f22f6c5a970523afb439dc45566d64eb4f4b9b604d6b01",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/moonshot.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/moonshot.svg",
+      "sha256": "435f41b74e6a87639b6bf860e9628f20cbe7d6229bece412d548f4cea3081852",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/nvidia.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/nvidia.svg",
+      "sha256": "8c941e4eb8b782eccaaea1240c059d20be33ab8eda28d7c9ed9b53ac802fe683",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/openai.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/openai.svg",
+      "sha256": "a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/qwen.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/qwen.svg",
+      "sha256": "77f5768c66d08ce1d3d14e73373975c1bc0454be88c81523ddd0ffd7e2974029",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/companies/xiaomi.svg": {
+      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/xiaomimimo.svg",
+      "sha256": "fb775502df4850675a040c341322f66595c14b47c03050b709e59685d1d2cb52",
+      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nebula theme",
+      "previous_sha256": "ce1488a53a0357b104b6cb871650261f63fc1c8f3cedeefbffed32107038c01b"
+    },
+    "src/assets/model-icons/companies/zai.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/zai.svg",
+      "sha256": "e748cb5108ce37b116d7a5ba97d37e0ae97eadf6849b0de11afb248e244a01e1",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/sources/codex.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/codex-color.svg",
+      "sha256": "4a2f43ce46b5b6e3722c95088f88d26ef91e6a8c2e598e70642a1c54367386e4",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    },
+    "src/assets/model-icons/sources/opencode.svg": {
+      "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/opencode.svg",
+      "sha256": "70d77b59997fb75c629e2f2a6dddb10d1c96e80c293e40744f38f29fdc2a3059",
+      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nebula theme",
+      "previous_sha256": "4e84f87aa7bc2a5f8a72eeb08d3d4f1836b422189256d0bd5e7bfabc830d7ed0"
+    },
+    "src/assets/model-icons/sources/openrouter.svg": {
+      "source": "https://github.com/lobehub/lobe-icons/blob/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/openrouter.svg",
+      "sha256": "17bede1b89166f824ee06753dc526a3f5e18b769706deaab09d04a3a98de1a78",
+      "comparison": "matching SVG path geometry; display attributes may differ"
+    }
+  }
+}

@@ -1,0 +1,84 @@
+import { expect, test } from 'bun:test'
+import { fallbackToolDisplay, isRulesDeferral, legacyEditDiff, parseUnifiedDiff, toolActivityDescription } from '../src/lib/toolPresentation'
+
+test('tool display matches terminal naming and primary argument rules', () => {
+  expect(fallbackToolDisplay('load_mcp', { name: 'github' })).toEqual({
+    label: 'LoadMCP', primary: 'github', kind: 'silent',
+  })
+  expect(fallbackToolDisplay('list_files', { path: '.', glob: 'src/tools/*.cc' }).primary)
+    .toBe('src/tools/*.cc')
+})
+
+test('unified Git patches become numbered semantic lines', () => {
+  const lines = parseUnifiedDiff([
+    'diff --git a/edit.txt b/edit.txt',
+    '--- a/edit.txt',
+    '+++ b/edit.txt',
+    '@@ -5,3 +5,3 @@',
+    ' bbb',
+    '-ccc',
+    '+cccc',
+    ' dd',
+  ].join('\n'))
+  expect(lines).toEqual([
+    { kind: 'context', text: 'bbb', oldLine: 5, newLine: 5 },
+    { kind: 'remove', text: 'ccc', oldLine: 6 },
+    { kind: 'add', text: 'cccc', newLine: 6 },
+    { kind: 'context', text: 'dd', oldLine: 7, newLine: 7 },
+  ])
+})
+
+test('tool activity uses concise natural-language descriptions', () => {
+  expect(toolActivityDescription('bash', { cmd: 'git status' }, 'running'))
+    .toBe('Running command: git status')
+  expect(toolActivityDescription('shell', { command: 'bun test' }, 'complete'))
+    .toBe('Ran command: bun test')
+  expect(toolActivityDescription('bash', {
+    cmd: 'echo "hello world" > test.txt && cat test.txt\necho "--- file created ---"\nrm -v test.txt',
+  }, 'complete')).toBe(
+    'Ran command: echo "hello world" > test.txt && cat test.txt; echo "--- file created ---"; rm -v test.txt',
+  )
+  expect(toolActivityDescription('edit_file', { path: 'src/App.tsx' }, 'complete'))
+    .toBe('Edited file: src/App.tsx')
+  expect(toolActivityDescription('list_subagents', {}, 'failed'))
+    .toBe('Could not list subagents')
+  expect(toolActivityDescription('load_skill', { name: 'frontend' }, 'running'))
+    .toBe('Loading skill: frontend')
+})
+
+test('legacy replacements display removals before additions', () => {
+  expect(legacyEditDiff({ old_text: 'old', new_text: 'new' })).toEqual([
+    { kind: 'remove', text: 'old', oldLine: 1 },
+    { kind: 'add', text: 'new', newLine: 1 },
+  ])
+})
+
+
+test('large legacy replacements preserve both versions and numbering without an unbounded comparison', () => {
+  const before = Array.from({ length: 10_000 }, (_, index) => `before ${index}`)
+  const after = Array.from({ length: 10_000 }, (_, index) => `after ${index}`)
+  const diff = legacyEditDiff({ old_text: ['header', ...before, 'footer'].join('\n'), new_text: ['header', ...after, 'footer'].join('\n') })
+  expect(diff.filter(line => line.kind !== 'add').map(line => line.text)).toEqual(['header', ...before, 'footer'])
+  expect(diff.filter(line => line.kind !== 'remove').map(line => line.text)).toEqual(['header', ...after, 'footer'])
+  expect(diff.at(-1)).toEqual({ kind: 'context', text: 'footer', oldLine: 10_002, newLine: 10_002 })
+})
+
+test('small edits in large legacy files retain unchanged context', () => {
+  const lines = Array.from({ length: 10_000 }, (_, index) => `line ${index}`)
+  const updated = [...lines]
+  updated[5_000] = 'replacement'
+  const diff = legacyEditDiff({ old_text: lines.join('\n'), new_text: updated.join('\n') })
+  expect(diff.filter(line => line.kind !== 'context')).toEqual([
+    { kind: 'remove', text: 'line 5000', oldLine: 5001 },
+    { kind: 'add', text: 'replacement', newLine: 5001 },
+  ])
+  expect(diff.at(-1)).toEqual({ kind: 'context', text: 'line 9999', oldLine: 10_000, newLine: 10_000 })
+})
+
+
+test('scoped rule refresh is a deferral, while real tool errors remain failures', () => {
+  expect(isRulesDeferral({ status: 'rules_changed', deferred: true, error: 'Review updated rules' })).toBe(true)
+  expect(isRulesDeferral({ error: 'File not found' })).toBe(false)
+  expect(isRulesDeferral({ status: 'rules_changed', error: 'Unexpected result' })).toBe(false)
+  expect(isRulesDeferral(null)).toBe(false)
+})

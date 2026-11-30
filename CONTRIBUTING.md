@@ -1,0 +1,47 @@
+# Contributing
+
+Use Bun 1.3.10. Keep changes focused and include a test when behavior changes.
+
+## Checks
+
+```sh
+bun install --frozen-lockfile
+bun run lint --max-warnings 0
+bun audit --audit-level=high
+bun test
+bun run build
+bun scripts/test-consumer.ts
+```
+
+The consumer check builds JavaScript and TypeScript apps from the compiled package and removes its temporary files afterward. It does not require the Desktop or Cloud repositories.
+
+GitHub Actions is manual-only. Run checks locally during development; a manual CI run against the exact release revision is recommended before a release. Do not enable automatic push, pull-request or scheduled runs.
+
+## Check the interface
+
+Run `bun run dev` and open `/dev/components`. Check light and dark themes, narrow screens, keyboard focus and Escape behavior.
+
+The following browser fixtures should report `PASS:`:
+
+| Page | Checks |
+| --- | --- |
+| `/tests/chatStreaming.browser.html` | Streaming, tool cards, links and transcript layout |
+| `/tests/messageEditing.browser.html` | Image previews, message editing and draft cleanup |
+| `/tests/chatLifecycle.browser.html` | Session changes, approvals, cancellation, history isolation and unmount cleanup |
+| `/tests/chatDeletion.browser.html` | Partial bulk deletion failure and catalog refresh ordering |
+
+These pages use mock data. [Visual references](docs/ui-baseline/README.md) cover additional workspace states and sizes.
+
+To list raw controls outside the shared primitives:
+
+```sh
+bun scripts/ui-inventory.ts src
+```
+
+Optional additional source directories can be passed after `src`.
+
+## Share a change
+
+Keep credentials, local configuration and build output out of commits. Review the diff and run a secret scan before publishing source.
+
+For package changes, follow [packaging](docs/packaging.md) and validate the apps you update. Keep each shared archive version immutable.

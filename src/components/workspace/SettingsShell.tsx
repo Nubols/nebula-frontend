@@ -1,0 +1,150 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { cn } from '#nebula/lib/utils'
+import { Button, IconButton } from '#nebula/components/ui/button'
+import { ScrollArea } from '#nebula/components/ui/scroll-area'
+import { SearchField } from '#nebula/components/ui/search-field'
+import { TooltipProvider } from '#nebula/components/ui/tooltip'
+
+export interface SettingsSection {
+  id: string
+  label: string
+  group: string
+  icon: ReactNode
+}
+
+export interface SettingsShellProps {
+  title?: string
+  sections: SettingsSection[]
+  activeSection: string
+  onSectionChange: (section: string) => void
+  onClose: () => void
+  children: ReactNode
+}
+
+/**
+ * Shared settings frame for the standalone runtime and Cloud host.
+ *
+ * The shell owns navigation, sizing, scrolling, and focus-friendly controls;
+ * each host owns the actual settings content and persistence. Keeping those
+ * responsibilities separate lets Cloud add account/org settings without
+ * duplicating the runtime settings layout.
+ */
+export function SettingsShell({
+  title = 'Settings',
+  sections,
+  activeSection,
+  onSectionChange,
+  onClose,
+  children,
+}: SettingsShellProps) {
+  const [query, setQuery] = useState('')
+  const normalizedQuery = query.trim().toLowerCase()
+  const groups = useMemo(() => {
+    const visible = normalizedQuery
+      ? sections.filter(section => section.label.toLowerCase().includes(normalizedQuery))
+      : sections
+    return visible.reduce<Record<string, SettingsSection[]>>((result, section) => {
+      ;(result[section.group] ??= []).push(section)
+      return result
+    }, {})
+  }, [normalizedQuery, sections])
+
+  return (
+    <TooltipProvider delayDuration={250}>
+      <section
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="ui-border-surface relative flex h-[calc(100dvh-1rem)] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-large)] bg-[var(--color-surface-overlay)] text-[var(--color-text-primary)] shadow-[var(--shadow-surface)] sm:h-[min(720px,calc(100vh-2rem))] sm:flex-row"
+    >
+      <header className="flex h-12 shrink-0 items-center border-b border-[var(--color-border-subtle)] px-4 pr-12 sm:hidden">
+        <h2 className="text-[14px] font-semibold text-[var(--color-text-primary)]">{title}</h2>
+      </header>
+
+      <aside className="ui-border-sidebar flex w-full shrink-0 flex-col bg-[var(--color-surface-sidebar)] sm:w-56 sm:p-2">
+        <SearchField value={query} onChange={setQuery} label="Search settings" className="hidden sm:flex" />
+
+        <nav
+          aria-label="Settings sections"
+          className="flex min-w-0 overflow-x-auto border-b border-[var(--color-border-subtle)] px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:hidden"
+        >
+          {sections.map(section => (
+            <Button
+              key={section.id}
+              variant="ghost"
+              aria-current={activeSection === section.id ? 'page' : undefined}
+              onClick={() => onSectionChange(section.id)}
+              className={cn(
+                'relative h-10 shrink-0 rounded-none border-0 px-3 text-[12px]',
+                activeSection === section.id
+                  ? 'text-[var(--color-text-primary)] after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-[var(--color-text-primary)]'
+                  : 'text-[var(--color-text-muted)] hover:bg-transparent hover:text-[var(--color-text-primary)]',
+              )}
+            >
+              {section.label}
+            </Button>
+          ))}
+        </nav>
+
+        <ScrollArea className="mt-4 hidden min-h-0 flex-1 sm:block">
+          <nav aria-label="Settings sections" className="pr-1">
+            {Object.entries(groups).map(([group, items]) => (
+              <div key={group} className="mb-5 last:mb-0">
+                <p className="mb-1 px-3 text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-text-disabled)]">
+                  {group}
+                </p>
+                <div className="space-y-0.5">
+                  {items.map(section => (
+                    <Button
+                      key={section.id}
+                      variant="ghost"
+                      aria-current={activeSection === section.id ? 'page' : undefined}
+                      onClick={() => onSectionChange(section.id)}
+                      className={cn(
+                        'ml-0.5 h-9 w-[calc(100%-0.125rem)] justify-start gap-0 px-0 text-left text-[12px]',
+                        activeSection === section.id
+                          ? 'bg-[var(--color-surface-selected)] text-[var(--color-text-primary)]'
+                          : 'text-[var(--color-text-muted)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
+                      )}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden="true">
+                        {section.icon}
+                      </span>
+                      <span className="truncate pr-2">{section.label}</span>
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {Object.keys(groups).length === 0 && (
+              <p className="px-2 py-3 text-[12px] text-[var(--color-text-disabled)]">No settings found.</p>
+            )}
+          </nav>
+        </ScrollArea>
+      </aside>
+
+      <IconButton
+        onClick={onClose}
+        label="Close settings"
+        variant="ghost"
+        className="absolute right-2 top-2 z-10 flex h-[var(--control-height-field)] w-[var(--control-height-field)] cursor-pointer items-center justify-center rounded-[var(--radius-control)] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]"
+      >
+        <X size={16} />
+      </IconButton>
+
+      {/* The app's thin scrollbar, starting below the close button (Radix
+          positions it inline, hence the important offsets). */}
+      <ScrollArea
+        className="min-h-0 min-w-0 flex-1 bg-[var(--color-surface-panel)] [--color-control-glass-hover:var(--color-surface-control-hover)] [--color-control-glass:var(--color-surface-control)]"
+        viewportClassName="overscroll-contain"
+        scrollbarClassName="!top-12 !bottom-2 mr-0.5"
+      >
+        <div className="w-full p-4 sm:p-8">
+          {children}
+        </div>
+      </ScrollArea>
+      </section>
+    </TooltipProvider>
+  )
+}

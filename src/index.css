@@ -1,0 +1,1381 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'Courier Prime';
+  src: url('./assets/fonts/CourierPrime-Regular.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Courier Prime';
+  src: url('./assets/fonts/CourierPrime-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@source "./";
+
+/* One surface covers caption + body. Content can pass through the transparent
+   drag region; the scrollbar track alone reserves the caption height. */
+[data-workspace-surface] {
+  --caption-scroll-inset: 0px;
+}
+.runtime-main-pane > [data-workspace-surface] {
+  --caption-scroll-inset: var(--desktop-titlebar-height, 0px);
+}
+.caption-scroll-viewport::before {
+  content: '';
+  display: block;
+  height: var(--caption-scroll-inset, 0px);
+  flex-shrink: 0;
+}
+/* Desktop WebViews use WebKit scrollbar styling. Keep the spacer in scrolling
+   content, but the reserved track margin fixed outside the scroll offset. */
+.runtime-main-pane .caption-scroll-viewport {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.runtime-main-pane .caption-scroll-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+.runtime-main-pane .caption-scroll-viewport::-webkit-scrollbar-button {
+  display: none;
+}
+.runtime-main-pane .caption-scroll-viewport::-webkit-scrollbar-track {
+  margin-top: var(--caption-scrollbar-inset, var(--caption-scroll-inset, 0px));
+  background: transparent;
+}
+.runtime-main-pane[data-workbench-open='true'] > [data-workspace-kind='chat'] {
+  --caption-scrollbar-inset: 0px;
+}
+/* With tools open, the chat rail no longer shares the window-button edge.
+   Leave that rail interactive rather than covering it with the drag region. */
+.runtime-main-pane[data-workbench-open='true'] > [data-tauri-drag-region] {
+  right: 8px;
+}
+.runtime-main-pane .caption-scroll-viewport::-webkit-scrollbar-thumb {
+  background: var(--color-border-default);
+  border-radius: 999px;
+}
+.runtime-main-pane > [data-workspace-kind='chat'][data-empty='true'] {
+  padding-top: var(--desktop-titlebar-height, 0px);
+}
+.runtime-main-pane {
+  background-color: transparent;
+}
+.runtime-main-pane:has(> [data-workspace-kind='chat']) {
+  transition: background-color 500ms;
+}
+.runtime-main-pane:has(> [data-workspace-surface='page']) {
+  background-color: var(--color-surface-page);
+}
+.runtime-main-pane:has(> [data-workspace-surface='black']) {
+  background-color: #000;
+}
+.runtime-main-pane > [data-workspace-surface] {
+  background-color: transparent;
+}
+
+:root {
+  color-scheme: dark;
+
+  /*
+   * Semantic surfaces. Roles remain distinct even when they currently share a
+   * value, so product areas can evolve without coupling components to a hue.
+   */
+  --color-surface-page: #080808;
+  --color-surface-sidebar: #111111;
+  --color-surface-panel: #151515;
+  --color-surface-raised: #202020;
+  --color-surface-recessed: #0d0d0d;
+  --color-surface-input: #1d1d1d;
+  --color-effort-step: rgb(255 255 255 / 35%);
+  --color-effort-thumb: #fff;
+  --shadow-effort-thumb: 0 1px 4px rgb(0 0 0 / 35%);
+  --color-surface-field: rgb(40 40 40 / 50%);
+  --color-surface-field-focus: rgb(40 40 40 / 50%);
+  --color-surface-field-autofill: rgb(40 40 40 / 50%);
+  --color-surface-segment: rgb(0 0 0 / 25%);
+  --color-surface-segment-selected: #252525;
+  --color-surface-overlay: #232323;  /* Was #151515 */
+  /* Inputs and pickers on settings-style panels: contrast by fill, no outline. */
+  --color-surface-control: #262626;
+  --color-surface-control-hover: #2c2c2c;
+  --color-surface-overlay-field: #303030;  /* Was #151515 */
+  --color-surface-overlay-field-focus: #373737;
+  --color-surface-hover: #1b1b1b;
+  --color-surface-selected: rgb(255 255 255 / 10%);
+  --color-surface-tab-selected: var(--color-surface-selected);
+  --color-surface-glass: rgb(18 18 18 / 92%);
+  --color-surface-glass-subtle: rgb(0 0 0 / 20%);
+
+  /* Content hierarchy: key content, body, metadata, chrome, unavailable. */
+  --color-text-primary: #f4f6f8;
+  --color-text-secondary: #c7cdd3;
+  --color-text-muted: #a7afb8;
+  --color-text-subtle: #929ca6;
+  --color-text-disabled: #69737d;
+
+  /* Structure and state: controls, separators, emphasis, focus, and feedback. */
+  --color-border-default: rgb(255 255 255 / 10%);
+  --color-border-subtle: rgb(255 255 255 / 7%);
+  --color-border-strong: rgb(255 255 255 / 14%);
+  --color-border-focus: rgb(255 255 255 / 25%);
+  --color-border-success: rgb(52 211 153 / 24%);
+  --color-border-warning: rgb(251 191 36 / 24%);
+  --color-border-danger: rgb(248 113 113 / 15%);
+
+  /*
+   * Interactive emphasis and feedback. Components consume purpose-based roles;
+   * the palette can change without exposing color names through their APIs.
+   */
+  --color-accent: rgb(125 211 252 / 80%);
+  --color-accent-strong: #bae6fd;
+  --color-accent-surface: rgb(56 189 248 / 10%);
+  --color-accent-surface-strong: rgb(56 189 248 / 20%);
+
+  /* Data visualization series. Keep these distinct on dark surfaces. */
+  --color-data-series-1: #83c9f4;
+  --color-data-series-2: #ef8f68;
+  --color-data-series-3: #9bd27f;
+  --color-data-series-4: #bba0e8;
+  --color-data-series-5: #e7c76f;
+  --color-data-series-6: #70cbc1;
+  --color-data-series-7: #dc8da9;
+
+  --color-status-info: var(--color-accent);
+  --color-status-info-strong: var(--color-accent-strong);
+  --color-status-info-surface: var(--color-accent-surface);
+  --color-status-info-surface-strong: var(--color-accent-surface-strong);
+  --color-status-success: rgb(52 211 153 / 80%);
+  --color-status-success-strong: #34d399;
+  --color-status-success-surface: rgb(16 185 129 / 10%);
+  --color-status-success-surface-emphasis: rgb(16 185 129 / 15%);
+  --color-status-success-surface-strong: rgb(16 185 129 / 25%);
+  --color-status-warning: rgb(251 191 36 / 80%);
+  --color-status-warning-strong: #fde68a;
+  --color-status-warning-surface: rgb(245 158 11 / 10%);
+  --color-status-danger: rgb(248 113 113 / 80%);
+  --color-status-danger-strong: #f87171;
+  --color-status-danger-surface-muted: rgb(248 113 113 / 10%);
+  --color-status-danger-surface: rgb(239 68 68 / 10%);
+  --color-status-danger-surface-strong: rgb(239 68 68 / 20%);
+
+  /* Canonical control treatments. */
+  --color-control-primary: #ffffff;
+  --color-control-primary-hover: #e6e6e6;
+  --color-control-on-primary: #080808;
+  --color-control-glass: rgb(0 0 0 / 20%);
+  --color-surface-settings-block: var(--color-surface-panel);
+  --color-control-glass-hover: rgb(255 255 255 / 8%);
+
+  /* Elevation and atmosphere. */
+  --shadow-sidebar: 4px 0 28px rgb(0 0 0 / 55%);
+  --shadow-sidebar-right: -4px 0 28px rgb(0 0 0 / 55%);
+  --shadow-surface: 0 8px 40px rgb(0 0 0 / 60%), 0 2px 12px rgb(0 0 0 / 40%);
+  --shadow-surface-subtle: 0 8px 40px rgb(0 0 0 / 55%), 0 2px 12px rgb(0 0 0 / 35%);
+  --shadow-control-emphasis: 0 0 24px rgb(255 255 255 / 14%);
+  --glow-accent: 0 0 24px rgb(56 189 248 / 18%);
+  --blur-subtle: 4px;
+  --blur-glass: 12px;
+  --blur-overlay: 24px;
+  --blur-heading-glow: 18px;
+  --blur-heading-glow-large: 32px;
+
+  /* Keyboard focus. Width and color remain independently composable. */
+  --focus-ring-width: 1px;
+  --focus-ring-width-strong: 2px;
+  --focus-ring-color-subtle: rgb(255 255 255 / 12%);
+  --focus-ring-color: rgb(255 255 255 / 16%);
+  --focus-ring-color-strong: rgb(255 255 255 / 35%);
+
+  /* Control density. */
+  --control-height-xs: 28px;
+  --control-height-sm: 32px;
+  --control-height-field: 34px;
+  --control-height-md: 36px;
+  --control-height-lg: 44px;
+  --control-height-hero: 52px;
+
+  /* Motion. */
+  --motion-duration-instant: 100ms;
+  --motion-duration-fast: 150ms;
+  --motion-duration-deliberate: 200ms;
+  --motion-duration-slow: 300ms;
+  --motion-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Content measure. */
+  --content-width-narrow: 28rem;
+  --content-width-reading: 48rem;
+  --content-width-workspace: 72rem;
+  --content-width-system: 47.5rem;
+
+  /* Shape. Marketing-only exceptions are named at the component layer. */
+  --radius-control: 8px;
+  --radius-surface: 12px;
+  --radius-large: 16px;
+  --radius-pill: 9999px;
+
+  /* Shared optional chrome. Components opt in; the Settings switch controls
+   * the width without changing layout when borders are disabled. */
+  --ui-border-width: 1px;
+
+
+  /*
+   * Temporary neutral-alpha aliases for unchanged legacy utilities. These are
+   * a migration bridge, not design roles: new UI should use the semantic
+   * surface and border tokens above. Remove each alias when its final legacy
+   * consumer moves to a named role.
+   */
+  --legacy-white-015: rgb(255 255 255 / 1.5%);
+  --legacy-white-018: rgb(255 255 255 / 1.8%);
+  --legacy-white-025: rgb(255 255 255 / 2.5%);
+  --legacy-white-03: rgb(255 255 255 / 3%);
+  --legacy-white-035: rgb(255 255 255 / 3.5%);
+  --legacy-white-04: rgb(255 255 255 / 4%);
+  --legacy-white-045: rgb(255 255 255 / 4.5%);
+  --legacy-white-05: rgb(255 255 255 / 5%);
+  --legacy-white-055: rgb(255 255 255 / 5.5%);
+  --legacy-white-06: rgb(255 255 255 / 6%);
+  --legacy-white-07: rgb(255 255 255 / 7%);
+  --legacy-white-075: rgb(255 255 255 / 7.5%);
+  --legacy-white-08: rgb(255 255 255 / 8%);
+  --legacy-white-09: rgb(255 255 255 / 9%);
+  --legacy-white-10: rgb(255 255 255 / 10%);
+  --legacy-white-12: rgb(255 255 255 / 12%);
+  --legacy-white-13: rgb(255 255 255 / 13%);
+  --legacy-white-14: rgb(255 255 255 / 14%);
+  --legacy-white-15: rgb(255 255 255 / 15%);
+  --legacy-white-16: rgb(255 255 255 / 16%);
+  --legacy-white-20: rgb(255 255 255 / 20%);
+  --legacy-white-40: rgb(255 255 255 / 40%);
+  --legacy-white-50: rgb(255 255 255 / 50%);
+  --legacy-white-88: rgb(255 255 255 / 88%);
+  --legacy-white-90: rgb(255 255 255 / 90%);
+  --legacy-white-95: rgb(255 255 255 / 95%);
+  --legacy-black-10: rgb(0 0 0 / 10%);
+  --legacy-black-15: rgb(0 0 0 / 15%);
+  --legacy-black-20: rgb(0 0 0 / 20%);
+  --legacy-black-25: rgb(0 0 0 / 25%);
+  --legacy-black-30: rgb(0 0 0 / 30%);
+  --legacy-black-50: rgb(0 0 0 / 50%);
+  --legacy-black-55: rgb(0 0 0 / 55%);
+}
+
+html[data-borders='off'] {
+  --ui-border-width: 0px;
+}
+
+.ui-border-surface {
+  border: var(--ui-border-width) solid var(--ui-border-color, var(--color-border-default));
+}
+
+.ui-border-chat-input {
+  border: var(--ui-border-width) solid var(--color-border-default);
+}
+
+.ui-border-chat-input:focus-within {
+  border-color: var(--color-border-focus);
+}
+
+.ui-border-control {
+  border: var(--ui-border-width) solid var(--ui-border-color, var(--color-border-subtle));
+}
+
+.ui-border-floating {
+  border: var(--ui-border-width) solid var(--ui-border-color, var(--color-border-default));
+}
+
+.ui-border-sidebar {
+  border-right: var(--ui-border-width) solid var(--ui-border-color, var(--color-border-default));
+}
+
+.chat-bottom-fade {
+  background: linear-gradient(
+    to top,
+    var(--color-surface-page) 0%,
+    var(--color-surface-page) 38%,
+    transparent 100%
+  );
+}
+
+.model-icon-invert-dark {
+  filter: invert(1);
+}
+
+.model-icon-invert-light {
+  filter: none;
+}
+
+.model-icon-dark-only {
+  display: block;
+}
+
+.model-icon-light-only {
+  display: none;
+}
+
+.model-selector-scrollbar {
+  scrollbar-color: var(--color-border-default) transparent;
+  scrollbar-width: thin;
+}
+
+.model-selector-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.model-selector-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.model-selector-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--color-border-default);
+}
+
+.model-selector-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
+}
+
+/* The destination height is measured with its native scrollbar state before
+   this attribute is applied. Clip both axes during motion so neither content
+   nor scrollbar tracks escape the animated card. */
+.tool-output-scroller[data-transitioning='true'] {
+  overflow: hidden;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+
+  --color-surface-page: #f5f5f5;
+  --color-surface-sidebar: #ececec;
+  --color-surface-panel: #fafafa;
+  --color-surface-raised: #f0f0f0;
+  --color-surface-recessed: #e9e9e9;
+  --color-surface-input: #e5e5e5;
+  --color-effort-step: #535a62;
+  --color-effort-thumb: #fff;
+  --shadow-effort-thumb: 0 0 0 1px rgb(20 25 31 / 48%), 0 1px 3px rgb(20 25 31 / 22%);
+  --color-surface-field: rgb(0 0 0 / 6%);
+  --color-surface-field-focus: rgb(0 0 0 / 9%);
+  --color-surface-field-autofill: #e5e5e5;
+  --color-surface-segment: rgb(0 0 0 / 6%);
+  --color-surface-segment-selected: #ffffff;
+  --color-surface-control: #e8e8e8;
+  --color-surface-control-hover: #e1e1e1;
+  --color-surface-overlay: #f7f7f7;
+  --color-surface-overlay-field: #e8e8e8;
+  --color-surface-overlay-field-focus: #dedede;
+  --color-surface-hover: #e7e7e7;
+  --color-surface-selected: rgb(0 0 0 / 8%);
+  --color-surface-tab-selected: rgb(0 0 0 / 14%);
+  --color-surface-glass: rgb(250 250 250 / 92%);
+  --color-surface-glass-subtle: rgb(255 255 255 / 58%);
+  --color-surface-auth: rgb(250 250 250 / 92%);
+  --color-surface-diagram-node: #ffffff;
+  --color-surface-diagram-node-hover: #ededed;
+
+  --color-text-primary: #252525;
+  --color-text-secondary: #343434;
+  --color-text-muted: #5e6368;
+  --color-text-subtle: #747a80;
+  --color-text-disabled: #9a9ea2;
+
+  --color-border-default: rgb(0 0 0 / 11%);
+  --color-border-subtle: rgb(0 0 0 / 7%);
+  --color-border-strong: rgb(0 0 0 / 16%);
+  --color-border-focus: rgb(0 0 0 / 28%);
+  --color-border-success: rgb(5 150 105 / 25%);
+  --color-border-warning: rgb(217 119 6 / 25%);
+  --color-border-danger: rgb(220 38 38 / 18%);
+
+  --color-accent: #0369a1;
+  --color-accent-strong: #075985;
+  --color-accent-surface: rgb(2 132 199 / 10%);
+  --color-accent-surface-strong: rgb(2 132 199 / 18%);
+
+  /* Darker series preserve contrast against light chart surfaces. */
+  --color-data-series-1: #0369a1;
+  --color-data-series-2: #c2410c;
+  --color-data-series-3: #3f7f28;
+  --color-data-series-4: #7e57c2;
+  --color-data-series-5: #9a6b00;
+  --color-data-series-6: #0f766e;
+  --color-data-series-7: #be4774;
+
+  --color-status-success: #047857;
+  --color-status-success-strong: #065f46;
+  --color-status-success-surface: rgb(5 150 105 / 10%);
+  --color-status-success-surface-emphasis: rgb(5 150 105 / 15%);
+  --color-status-success-surface-strong: rgb(5 150 105 / 22%);
+  --color-status-warning: #b45309;
+  --color-status-warning-strong: #92400e;
+  --color-status-warning-surface: rgb(217 119 6 / 12%);
+  --color-status-danger: #b91c1c;
+  --color-status-danger-strong: #991b1b;
+  --color-status-danger-surface-muted: rgb(220 38 38 / 8%);
+  --color-status-danger-surface: rgb(220 38 38 / 11%);
+  --color-status-danger-surface-strong: rgb(220 38 38 / 18%);
+
+  --color-control-primary: #2b2b2b;
+  --color-control-primary-hover: #3b3b3b;
+  --color-control-on-primary: #ffffff;
+  --color-control-glass: rgb(0 0 0 / 8%);
+  --color-surface-settings-block: #ececec;
+  --color-control-glass-hover: rgb(0 0 0 / 13%);
+
+  --shadow-sidebar: 4px 0 28px rgb(0 0 0 / 11%);
+  --shadow-sidebar-right: -4px 0 28px rgb(0 0 0 / 11%);
+  --shadow-surface: 0 8px 28px rgb(0 0 0 / 8%), 0 1px 4px rgb(0 0 0 / 4%);
+  --shadow-surface-subtle: 0 4px 16px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 3%);
+  --shadow-control-emphasis: 0 4px 18px rgb(0 0 0 / 14%);
+  --glow-accent: 0 0 24px rgb(2 132 199 / 14%);
+
+  --focus-ring-color-subtle: rgb(0 0 0 / 12%);
+  --focus-ring-color: rgb(0 0 0 / 18%);
+  --focus-ring-color-strong: rgb(0 0 0 / 40%);
+
+  /* Legacy neutral overlays follow the active foreground/background polarity. */
+  --legacy-white-015: rgb(0 0 0 / 1.5%);
+  --legacy-white-018: rgb(0 0 0 / 1.8%);
+  --legacy-white-025: rgb(0 0 0 / 2.5%);
+  --legacy-white-03: rgb(0 0 0 / 3%);
+  --legacy-white-035: rgb(0 0 0 / 3.5%);
+  --legacy-white-04: rgb(0 0 0 / 4%);
+  --legacy-white-045: rgb(0 0 0 / 4.5%);
+  --legacy-white-05: rgb(0 0 0 / 5%);
+  --legacy-white-055: rgb(0 0 0 / 5.5%);
+  --legacy-white-06: rgb(0 0 0 / 6%);
+  --legacy-white-07: rgb(0 0 0 / 7%);
+  --legacy-white-075: rgb(0 0 0 / 7.5%);
+  --legacy-white-08: rgb(0 0 0 / 8%);
+  --legacy-white-09: rgb(0 0 0 / 9%);
+  --legacy-white-10: rgb(0 0 0 / 10%);
+  --legacy-white-12: rgb(0 0 0 / 12%);
+  --legacy-white-13: rgb(0 0 0 / 13%);
+  --legacy-white-14: rgb(0 0 0 / 14%);
+  --legacy-white-15: rgb(0 0 0 / 15%);
+  --legacy-white-16: rgb(0 0 0 / 16%);
+  --legacy-white-20: rgb(0 0 0 / 20%);
+  --legacy-white-40: rgb(0 0 0 / 40%);
+  --legacy-white-50: rgb(0 0 0 / 50%);
+  --legacy-white-88: rgb(0 0 0 / 88%);
+  --legacy-white-90: rgb(0 0 0 / 90%);
+  --legacy-white-95: rgb(0 0 0 / 95%);
+  --legacy-black-10: rgb(255 255 255 / 10%);
+  --legacy-black-15: rgb(255 255 255 / 15%);
+  --legacy-black-20: rgb(255 255 255 / 20%);
+  --legacy-black-25: rgb(255 255 255 / 25%);
+  --legacy-black-30: rgb(255 255 255 / 30%);
+  --legacy-black-50: rgb(255 255 255 / 50%);
+  --legacy-black-55: rgb(255 255 255 / 55%);
+}
+
+html[data-theme='light'] .model-icon-invert-dark {
+  filter: none;
+}
+
+html[data-theme='light'] .model-icon-invert-light {
+  filter: invert(1);
+}
+
+html[data-theme='light'] .model-icon-dark-only {
+  display: none;
+}
+
+html[data-theme='light'] .model-icon-light-only {
+  display: block;
+}
+
+/*
+ * Legacy utility bridge. These selectors keep older components theme-aware
+ * while they are progressively moved to semantic component variants.
+ */
+html[data-theme='light'] :is(
+  [class~="bg-white/[0.015]"],
+  [class~="bg-white/[0.018]"],
+  [class~="bg-white/[0.025]"],
+  [class~="bg-white/[0.03]"],
+  [class~="bg-white/[0.035]"],
+  [class~="bg-white/[0.04]"],
+  [class~="bg-white/[0.045]"],
+  [class~="bg-white/[0.05]"],
+  [class~="bg-white/[0.055]"],
+  [class~="bg-white/[0.06]"],
+  [class~="bg-white/[0.065]"],
+  [class~="bg-white/[0.07]"],
+  [class~="bg-white/[0.075]"],
+  [class~="bg-white/[0.08]"],
+  [class~="bg-white/[0.09]"],
+  [class~="bg-white/[0.1]"],
+  [class~="bg-white/[0.12]"]
+) {
+  background-color: var(--color-surface-selected);
+}
+
+html[data-theme='light'] :is(
+  [class~="hover:bg-white/[0.04]"],
+  [class~="hover:bg-white/[0.045]"],
+  [class~="hover:bg-white/[0.05]"],
+  [class~="hover:bg-white/[0.055]"],
+  [class~="hover:bg-white/[0.06]"],
+  [class~="hover:bg-white/[0.065]"],
+  [class~="hover:bg-white/[0.07]"],
+  [class~="hover:bg-white/[0.08]"],
+  [class~="hover:bg-white/[0.12]"]
+):hover {
+  background-color: var(--color-surface-hover);
+}
+
+html[data-theme='light'] :is(
+  [class~="border-white/[0.045]"],
+  [class~="border-white/[0.05]"],
+  [class~="border-white/[0.055]"],
+  [class~="border-white/[0.06]"],
+  [class~="border-white/[0.07]"],
+  [class~="border-white/[0.075]"],
+  [class~="border-white/[0.08]"],
+  [class~="border-white/[0.09]"],
+  [class~="border-white/[0.1]"],
+  [class~="border-white/[0.12]"],
+  [class~="border-white/[0.13]"],
+  [class~="border-white/[0.16]"],
+  [class~="border-white/[0.2]"],
+  [class~="border-white/[0.24]"]
+) {
+  border-color: var(--color-border-default);
+}
+
+html[data-theme='light'] :is([class~="bg-black/20"], [class~="bg-black/30"]) {
+  background-color: var(--color-surface-glass-subtle);
+}
+
+html[data-theme='light'] :is([class~="bg-[#080808]"], [class~="bg-[#080909]"], [class~="bg-[#090a0a]"]) {
+  background-color: var(--color-surface-page);
+}
+
+html[data-theme='light'] [class~="text-white"] {
+  color: var(--color-text-primary);
+}
+
+html[data-theme='light'] [class~="bg-white"] {
+  background-color: var(--color-control-primary);
+}
+
+html[data-theme='light'] :is([class~="bg-white/88"], [class~="bg-white/90"], [class~="bg-white/95"]) {
+  background-color: var(--color-control-primary);
+}
+
+html[data-theme='light'] :is([class~="hover:bg-white/88"], [class~="hover:bg-white/90"], [class~="hover:bg-white/95"]):hover {
+  background-color: var(--color-control-primary-hover);
+}
+
+html[data-theme='light'] [class~="text-black"] {
+  color: var(--color-control-on-primary);
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+.runtime-shader-vignette {
+  background: radial-gradient(
+    circle at 66% 40%,
+    transparent 0%,
+    rgb(5 6 7 / 8%) 28%,
+    rgb(5 6 7 / 76%) 78%
+  );
+}
+
+html[data-theme='light'] .runtime-shader-vignette {
+  background: radial-gradient(
+    circle at 66% 40%,
+    transparent 0%,
+    rgb(245 245 245 / 10%) 28%,
+    rgb(245 245 245 / 76%) 78%
+  );
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.sidebar-resize-handle,
+.workbench-resize-handle {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.sidebar-resize-handle { right: 0; }
+.workbench-resize-handle { left: 0; }
+
+.sidebar-resize-handle::after,
+.workbench-resize-handle::after {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--color-border-subtle) 0%,
+    var(--color-border-subtle) 18%,
+    var(--color-border-focus) 50%,
+    var(--color-border-subtle) 82%,
+    var(--color-border-subtle) 100%
+  );
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.sidebar-resize-handle::after { right: 0; }
+/* This handle is outside the bordered aside, so its highlight overlays the border. */
+.workbench-resize-handle::after { left: 0; }
+
+.sidebar-resize-handle:hover::after,
+.sidebar-resize-handle:focus-visible::after,
+.sidebar-resize-handle[data-resizing='true']::after,
+.workbench-resize-handle:hover::after,
+.workbench-resize-handle:focus-visible::after,
+.workbench-resize-handle[data-resizing='true']::after {
+  opacity: 1;
+}
+
+.nebula-wordmark {
+  position: relative;
+  top: 2px;
+  color: var(--color-text-primary);
+  font-family: 'Courier Prime', 'Courier New', monospace;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.nebula-mark {
+  filter: none;
+}
+
+html[data-theme='light'] .nebula-mark {
+  filter: brightness(0) saturate(100%) opacity(0.84);
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface-page);
+  color: var(--color-text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* iOS Safari zooms the page when it focuses editable controls below 16px.
+   Keep the viewport pinch-zoom accessible and make mobile controls readable
+   instead of disabling zoom with a viewport hack. */
+@media (max-width: 767px) {
+  input:not([type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/*
+ * Accessible compatibility mapping for the app's legacy white-opacity text
+ * utilities. Keep alpha values for borders and surfaces; readable content uses
+ * the solid semantic palette above so its contrast is not background-dependent.
+ */
+:is(
+  [class~="text-white/95"],
+  [class~="text-white/90"],
+  [class~="text-white/85"]
+) {
+  color: var(--color-text-primary);
+}
+
+:is(
+  [class~="text-white/80"],
+  [class~="text-white/75"],
+  [class~="text-white/70"],
+  [class~="text-white/68"],
+  [class~="text-white/65"],
+  [class~="text-white/60"]
+) {
+  color: var(--color-text-secondary);
+}
+
+:is(
+  [class~="text-white/55"],
+  [class~="text-white/50"],
+  [class~="text-white/48"],
+  [class~="text-white/45"],
+  [class~="text-white/42"],
+  [class~="text-white/40"]
+) {
+  color: var(--color-text-muted);
+}
+
+:is(
+  [class~="text-white/38"],
+  [class~="text-white/35"],
+  [class~="text-white/30"],
+  [class~="text-white/28"],
+  [class~="text-white/25"],
+  [class~="text-white/20"],
+  [class~="text-white/18"]
+) {
+  color: var(--color-text-subtle);
+}
+
+:is(
+  [class~="hover:text-white/95"]:hover,
+  [class~="hover:text-white/90"]:hover,
+  [class~="hover:text-white/85"]:hover,
+  [class~="hover:text-white/80"]:hover
+) {
+  color: var(--color-text-primary);
+}
+
+:is(
+  [class~="hover:text-white/75"]:hover,
+  [class~="hover:text-white/70"]:hover,
+  [class~="hover:text-white/65"]:hover,
+  [class~="hover:text-white/60"]:hover
+) {
+  color: var(--color-text-secondary);
+}
+
+[class~="placeholder:text-white/40"]::placeholder,
+[class~="placeholder:text-white/25"]::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.app-heading-blob {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-heading-blob::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1.75rem -3.5rem -2rem -3rem;
+  content: "";
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 65% 62% at 35% 42%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.66) 44%, transparent 80%),
+    radial-gradient(ellipse 58% 54% at 72% 61%, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.4) 48%, transparent 84%);
+  border-radius: 48% 52% 44% 56% / 55% 42% 58% 45%;
+  filter: blur(var(--blur-heading-glow));
+  transform: rotate(-2.5deg);
+}
+
+
+/* Fade page backdrops on every edge without overflowing the scroll viewport. */
+.page-heading-blob::before {
+  inset: 0 -1rem -1rem;
+  filter: none;
+  transform: none;
+  border-radius: 0;
+  mask-image:
+    linear-gradient(to right, transparent, black 3rem, black calc(100% - 3rem), transparent),
+    linear-gradient(to bottom, transparent, black 25%, black 75%, transparent);
+  mask-composite: intersect;
+}
+
+.desktop-window-button {
+  display: grid;
+  height: 100%;
+  width: 2.75rem;
+  place-items: center;
+  background: transparent;
+  color: var(--color-text-muted);
+  outline: none;
+}
+
+.desktop-window-button:hover {
+  background: rgb(255 255 255 / 10%);
+  color: var(--color-text-primary);
+}
+
+.desktop-window-button-close:hover {
+  background: #dc2626;
+  color: white;
+}
+
+.desktop-window-button:focus-visible,
+.workbench-tab-focus:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--focus-ring-color-strong);
+}
+
+.workbench-tab-focus { outline: none; }
+
+.empty-state-heading-blob::before {
+  inset: -2.75rem -5rem -3rem;
+  background: radial-gradient(
+    ellipse 68% 72% at 50% 48%,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.48) 38%,
+    rgba(0, 0, 0, 0.18) 68%,
+    transparent 100%
+  );
+  border-radius: 50%;
+  filter: blur(var(--blur-heading-glow-large));
+  transform: none;
+}
+
+.shader-bottom-fade {
+  height: 55%;
+  background: linear-gradient(
+    to top,
+    var(--color-surface-page) 0%,
+    rgba(8, 8, 8, 0.92) 15%,
+    rgba(8, 8, 8, 0.65) 35%,
+    rgba(8, 8, 8, 0.25) 58%,
+    rgba(8, 8, 8, 0.05) 75%,
+    transparent 100%
+  );
+}
+
+html[data-theme='light'] .shader-bottom-fade {
+  background: linear-gradient(
+    to top,
+    var(--color-surface-page) 0%,
+    rgb(245 245 245 / 92%) 15%,
+    rgb(245 245 245 / 65%) 35%,
+    rgb(245 245 245 / 25%) 58%,
+    rgb(245 245 245 / 5%) 75%,
+    transparent 100%
+  );
+}
+
+html[data-theme='light'] [data-shader-mode='animated'] {
+  filter: invert(1) saturate(0.25) contrast(0.88) brightness(0.96);
+  opacity: 0.78;
+}
+
+html[data-theme='light'] .app-heading-blob::before {
+  background:
+    radial-gradient(ellipse 65% 62% at 35% 42%, rgb(255 255 255 / 92%) 0%, rgb(255 255 255 / 68%) 44%, transparent 80%),
+    radial-gradient(ellipse 58% 54% at 72% 61%, rgb(255 255 255 / 76%) 0%, rgb(255 255 255 / 42%) 48%, transparent 84%);
+}
+
+html[data-theme='light'] .empty-state-heading-blob::before {
+  background: radial-gradient(
+    ellipse 68% 72% at 50% 48%,
+    rgb(255 255 255 / 84%) 0%,
+    rgb(255 255 255 / 55%) 38%,
+    rgb(255 255 255 / 22%) 68%,
+    transparent 100%
+  );
+}
+
+.nebula-scroll-canvas {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 58%,
+    rgba(0, 0, 0, 0.82) 70%,
+    rgba(0, 0, 0, 0.35) 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 58%,
+    rgba(0, 0, 0, 0.82) 70%,
+    rgba(0, 0, 0, 0.35) 86%,
+    transparent 100%
+  );
+}
+
+/* The no-GPU path uses a captured shader frame, so it keeps the atmosphere
+   without creating a WebGL context or any animation work. */
+.nebula-static-image-shell {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.nebula-static-image-stack {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background-color: #000;
+  isolation: isolate;
+}
+
+.nebula-static-image-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: #000;
+}
+
+html[data-theme='light'] .nebula-static-image-stack,
+html[data-theme='light'] .nebula-static-image-backdrop {
+  background: var(--color-surface-page);
+}
+
+.nebula-static-image-bottom-fade {
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0%) 0%,
+    rgb(0 0 0 / 24%) 42%,
+    #000 100%
+  );
+}
+
+html[data-theme='light'] .nebula-static-image-bottom-fade {
+  background: linear-gradient(
+    to bottom,
+    rgb(250 250 250 / 0%) 0%,
+    rgb(250 250 250 / 28%) 42%,
+    var(--color-surface-page) 100%
+  );
+}
+
+.nebula-static-image-shell picture,
+.nebula-static-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nebula-static-image-picture {
+  position: absolute;
+  inset: 0;
+}
+
+.nebula-static-image-light {
+  display: none !important;
+}
+
+.nebula-static-image-shell .nebula-static-image-dark,
+html[data-theme='light'] .nebula-static-image-shell .nebula-static-image-light {
+  display: block !important;
+}
+
+html[data-theme='light'] .nebula-static-image-shell .nebula-static-image-dark {
+  display: none !important;
+}
+
+.nebula-static-image {
+  object-fit: cover;
+  object-position: center;
+}
+
+html[data-theme='light'] .nebula-static-image {
+  opacity: 0.78;
+}
+
+.nebula-static-fallback {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: #040404;
+  background-image:
+    radial-gradient(ellipse 13px 1px at 12% 18%, rgba(238, 246, 255, 0.62) 0%, transparent 100%),
+    radial-gradient(ellipse 1px 13px at 12% 18%, rgba(238, 246, 255, 0.62) 0%, transparent 100%),
+    radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.78) 0 1.2px, transparent 3px),
+    radial-gradient(ellipse 7px 0.8px at 16% 21%, rgba(178, 220, 255, 0.48) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 7px at 16% 21%, rgba(178, 220, 255, 0.48) 0%, transparent 100%),
+    radial-gradient(circle at 16% 21%, rgba(238, 248, 255, 0.62) 0 0.8px, transparent 2.5px),
+    radial-gradient(ellipse 6px 0.8px at 9% 23%, rgba(220, 238, 255, 0.42) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 6px at 9% 23%, rgba(220, 238, 255, 0.42) 0%, transparent 100%),
+    radial-gradient(circle at 9% 23%, rgba(255, 255, 255, 0.58) 0 0.7px, transparent 2px),
+    radial-gradient(ellipse 12px 1px at 35% 40%, rgba(235, 245, 255, 0.56) 0%, transparent 100%),
+    radial-gradient(ellipse 1px 12px at 35% 40%, rgba(235, 245, 255, 0.56) 0%, transparent 100%),
+    radial-gradient(circle at 35% 40%, rgba(255, 255, 255, 0.7) 0 1px, transparent 2.8px),
+    radial-gradient(ellipse 7px 0.8px at 39% 43%, rgba(179, 221, 255, 0.44) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 7px at 39% 43%, rgba(179, 221, 255, 0.44) 0%, transparent 100%),
+    radial-gradient(circle at 39% 43%, rgba(235, 248, 255, 0.58) 0 0.8px, transparent 2.4px),
+    radial-gradient(ellipse 6px 0.8px at 32% 46%, rgba(220, 238, 255, 0.4) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 6px at 32% 46%, rgba(220, 238, 255, 0.4) 0%, transparent 100%),
+    radial-gradient(circle at 32% 46%, rgba(255, 255, 255, 0.52) 0 0.7px, transparent 2px),
+    radial-gradient(ellipse 13px 1px at 61% 25%, rgba(238, 246, 255, 0.58) 0%, transparent 100%),
+    radial-gradient(ellipse 1px 13px at 61% 25%, rgba(238, 246, 255, 0.58) 0%, transparent 100%),
+    radial-gradient(circle at 61% 25%, rgba(255, 255, 255, 0.72) 0 1.1px, transparent 3px),
+    radial-gradient(ellipse 7px 0.8px at 65% 28%, rgba(180, 222, 255, 0.44) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 7px at 65% 28%, rgba(180, 222, 255, 0.44) 0%, transparent 100%),
+    radial-gradient(circle at 65% 28%, rgba(240, 249, 255, 0.6) 0 0.8px, transparent 2.4px),
+    radial-gradient(ellipse 6px 0.8px at 58% 31%, rgba(220, 238, 255, 0.4) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 6px at 58% 31%, rgba(220, 238, 255, 0.4) 0%, transparent 100%),
+    radial-gradient(circle at 58% 31%, rgba(255, 255, 255, 0.54) 0 0.7px, transparent 2px),
+    radial-gradient(ellipse 12px 1px at 80% 68%, rgba(235, 245, 255, 0.54) 0%, transparent 100%),
+    radial-gradient(ellipse 1px 12px at 80% 68%, rgba(235, 245, 255, 0.54) 0%, transparent 100%),
+    radial-gradient(circle at 80% 68%, rgba(255, 255, 255, 0.68) 0 1px, transparent 2.8px),
+    radial-gradient(ellipse 7px 0.8px at 84% 72%, rgba(179, 221, 255, 0.42) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 7px at 84% 72%, rgba(179, 221, 255, 0.42) 0%, transparent 100%),
+    radial-gradient(circle at 84% 72%, rgba(238, 248, 255, 0.58) 0 0.8px, transparent 2.3px),
+    radial-gradient(ellipse 6px 0.8px at 76% 74%, rgba(220, 238, 255, 0.38) 0%, transparent 100%),
+    radial-gradient(ellipse 0.8px 6px at 76% 74%, rgba(220, 238, 255, 0.38) 0%, transparent 100%),
+    radial-gradient(circle at 76% 74%, rgba(255, 255, 255, 0.5) 0 0.7px, transparent 2px),
+    radial-gradient(circle at 21% 13%, rgba(225, 240, 255, 0.38) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 24% 16%, rgba(255, 255, 255, 0.28) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 18% 17%, rgba(185, 220, 255, 0.32) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 27% 11%, rgba(235, 245, 255, 0.36) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 42% 15%, rgba(235, 245, 255, 0.34) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 46% 18%, rgba(184, 220, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 51% 12%, rgba(255, 255, 255, 0.3) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 73% 10%, rgba(224, 240, 255, 0.36) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 77% 15%, rgba(255, 255, 255, 0.3) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 84% 12%, rgba(184, 220, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 15% 38%, rgba(235, 245, 255, 0.34) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 19% 42%, rgba(187, 222, 255, 0.28) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 11% 46%, rgba(255, 255, 255, 0.27) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 28% 53%, rgba(225, 240, 255, 0.34) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 33% 57%, rgba(180, 218, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 39% 52%, rgba(255, 255, 255, 0.28) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 70% 42%, rgba(225, 240, 255, 0.32) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 75% 47%, rgba(183, 220, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 87% 40%, rgba(255, 255, 255, 0.28) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 91% 48%, rgba(225, 240, 255, 0.34) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 22% 78%, rgba(185, 220, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 27% 83%, rgba(255, 255, 255, 0.27) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 38% 88%, rgba(225, 240, 255, 0.34) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 47% 84%, rgba(185, 220, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 63% 83%, rgba(255, 255, 255, 0.28) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 71% 91%, rgba(225, 240, 255, 0.34) 0 0.5px, transparent 1.3px),
+    radial-gradient(circle at 82% 84%, rgba(185, 220, 255, 0.3) 0 0.55px, transparent 1.4px),
+    radial-gradient(circle at 88% 89%, rgba(255, 255, 255, 0.27) 0 0.45px, transparent 1.2px),
+    radial-gradient(circle at 4% 32%, rgba(235, 245, 255, 0.46) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 6% 56%, rgba(180, 218, 255, 0.38) 0 0.7px, transparent 1.7px),
+    radial-gradient(circle at 13% 6%, rgba(255, 255, 255, 0.42) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 23% 30%, rgba(225, 240, 255, 0.4) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 31% 7%, rgba(182, 220, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 37% 26%, rgba(255, 255, 255, 0.38) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 47% 7%, rgba(225, 240, 255, 0.42) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 54% 47%, rgba(185, 220, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 64% 8%, rgba(255, 255, 255, 0.4) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 70% 54%, rgba(225, 240, 255, 0.4) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 79% 32%, rgba(181, 219, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 95% 20%, rgba(255, 255, 255, 0.42) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 98% 65%, rgba(225, 240, 255, 0.38) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 5% 85%, rgba(184, 220, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 13% 67%, rgba(255, 255, 255, 0.38) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 18% 93%, rgba(225, 240, 255, 0.4) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 34% 70%, rgba(181, 219, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 44% 94%, rgba(255, 255, 255, 0.42) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 53% 72%, rgba(225, 240, 255, 0.4) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 59% 94%, rgba(184, 220, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 68% 58%, rgba(255, 255, 255, 0.38) 0 0.7px, transparent 1.6px),
+    radial-gradient(circle at 74% 81%, rgba(225, 240, 255, 0.4) 0 0.75px, transparent 1.7px),
+    radial-gradient(circle at 86% 57%, rgba(181, 219, 255, 0.36) 0 0.8px, transparent 1.8px),
+    radial-gradient(circle at 94% 81%, rgba(255, 255, 255, 0.42) 0 0.7px, transparent 1.6px),
+    radial-gradient(ellipse 58% 34% at -4% 48%, rgba(72, 78, 84, 0.24) 0%, rgba(32, 37, 42, 0.12) 48%, transparent 82%),
+    radial-gradient(ellipse 54% 36% at 104% 36%, rgba(66, 72, 78, 0.2) 0%, rgba(30, 35, 40, 0.1) 48%, transparent 82%),
+    radial-gradient(ellipse 78% 28% at 50% 2%, rgba(52, 58, 64, 0.16) 0%, rgba(24, 29, 34, 0.08) 52%, transparent 86%),
+    radial-gradient(ellipse 74% 30% at 50% 98%, rgba(48, 54, 60, 0.18) 0%, rgba(22, 27, 32, 0.08) 52%, transparent 86%),
+    radial-gradient(circle at 8% 18%, rgba(235, 244, 255, 0.62) 0 0.7px, transparent 1.5px),
+    radial-gradient(circle at 17% 72%, rgba(177, 220, 255, 0.42) 0 0.8px, transparent 1.6px),
+    radial-gradient(circle at 29% 12%, rgba(255, 255, 255, 0.52) 0 0.6px, transparent 1.4px),
+    radial-gradient(circle at 43% 82%, rgba(225, 239, 255, 0.48) 0 0.7px, transparent 1.5px),
+    radial-gradient(circle at 57% 24%, rgba(255, 255, 255, 0.56) 0 0.8px, transparent 1.6px),
+    radial-gradient(circle at 68% 68%, rgba(178, 220, 255, 0.38) 0 0.7px, transparent 1.5px),
+    radial-gradient(circle at 79% 14%, rgba(240, 247, 255, 0.58) 0 0.6px, transparent 1.4px),
+    radial-gradient(circle at 91% 54%, rgba(210, 234, 255, 0.46) 0 0.8px, transparent 1.6px),
+    radial-gradient(ellipse 82% 64% at -8% -12%, rgba(184, 190, 196, 0.34) 0%, rgba(82, 88, 94, 0.18) 43%, transparent 78%),
+    radial-gradient(ellipse 76% 60% at 108% 112%, rgba(174, 180, 186, 0.3) 0%, rgba(72, 78, 84, 0.16) 46%, transparent 80%),
+    radial-gradient(ellipse 58% 42% at 52% 46%, rgba(42, 47, 52, 0.46) 0%, rgba(14, 17, 20, 0.18) 54%, transparent 82%);
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.nebula-static-fallback::before {
+  position: absolute;
+  inset: -18%;
+  content: "";
+  background:
+    radial-gradient(ellipse 31% 20% at 8% 10%, rgba(220, 225, 230, 0.62) 0%, rgba(113, 119, 125, 0.34) 39%, transparent 76%),
+    radial-gradient(ellipse 36% 18% at 26% 31%, rgba(130, 136, 142, 0.46) 0%, rgba(62, 68, 74, 0.22) 43%, transparent 78%),
+    radial-gradient(ellipse 30% 24% at 48% 44%, rgba(212, 218, 224, 0.38) 0%, rgba(102, 109, 116, 0.22) 39%, transparent 74%),
+    radial-gradient(ellipse 42% 20% at 69% 61%, rgba(145, 151, 157, 0.38) 0%, rgba(67, 73, 79, 0.2) 42%, transparent 79%),
+    radial-gradient(ellipse 31% 25% at 88% 80%, rgba(205, 211, 217, 0.38) 0%, rgba(92, 98, 104, 0.22) 41%, transparent 76%),
+    radial-gradient(ellipse 26% 18% at 103% 94%, rgba(124, 130, 136, 0.4) 0%, rgba(55, 61, 67, 0.18) 45%, transparent 80%);
+  filter: blur(46px);
+}
+
+.nebula-static-fallback::after {
+  position: absolute;
+  inset: -14%;
+  content: "";
+  background:
+    radial-gradient(ellipse 34% 16% at 18% 25%, rgba(238, 242, 246, 0.3) 0%, rgba(178, 184, 190, 0.16) 42%, transparent 76%),
+    radial-gradient(ellipse 38% 15% at 52% 48%, rgba(232, 237, 241, 0.28) 0%, rgba(173, 179, 185, 0.14) 44%, transparent 77%),
+    radial-gradient(ellipse 34% 18% at 84% 73%, rgba(226, 231, 235, 0.26) 0%, rgba(164, 170, 176, 0.12) 43%, transparent 78%);
+  filter: blur(30px);
+}
+
+::selection {
+  background: var(--color-control-primary);
+  color: var(--color-control-on-primary);
+}
+
+@keyframes hook-listening {
+  0%, 100% { transform: scale(0.72); opacity: 0.65; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+
+.hook-listening {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+  display: inline-block;
+  animation: hook-listening 1500ms ease-in-out infinite;
+}
+
+.hook-paused {
+  width: 7px;
+  height: 7px;
+  border: 1.75px solid currentColor;
+  border-radius: 9999px;
+  display: inline-block;
+}
+
+@keyframes run-spinner {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.run-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2.25px solid rgba(37, 99, 235, 0.92);
+  border-top-color: transparent;
+  border-radius: 9999px;
+  display: inline-block;
+  animation: run-spinner 1300ms linear infinite;
+}
+
+.session-name-viewport[data-overflow='true'] {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+}
+
+.session-name-track {
+  display: flex;
+  width: max-content;
+  gap: 20px;
+  transform: translateX(0);
+}
+
+.session-name-copy {
+  display: block;
+  white-space: nowrap;
+}
+
+.session-row:hover .session-name-viewport[data-overflow='true'] {
+  animation: session-name-left-fade 1ms step-end 240ms both;
+}
+
+.session-row:hover .session-name-viewport[data-overflow='true'] .session-name-track {
+  animation: session-name-marquee var(--session-scroll-duration) linear 240ms infinite;
+}
+
+@keyframes session-name-marquee {
+  to { transform: translateX(var(--session-loop-offset)); }
+}
+
+@keyframes session-name-left-fade {
+  from {
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 16px), transparent 100%);
+  }
+  to {
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 12px, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0%, #000 12px, #000 calc(100% - 16px), transparent 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-row:hover .session-name-viewport[data-overflow='true'] {
+    animation: none;
+  }
+
+  .session-row:hover .session-name-viewport[data-overflow='true'] .session-name-track {
+    animation: none;
+  }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+@keyframes tool-activity-sheen {
+  from { background-position: 100% 50%; }
+  to { background-position: -100% 50%; }
+}
+
+.tool-activity-running {
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--color-text-muted) 0%,
+    var(--color-text-muted) 30%,
+    var(--color-text-primary) 50%,
+    var(--color-text-muted) 70%,
+    var(--color-text-muted) 100%
+  );
+  background-position: 100% 50%;
+  background-size: 190% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: tool-activity-sheen 1.65s linear infinite;
+  will-change: background-position;
+}
+
+.workspace-markdown {
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.workspace-markdown :is(h1, h2, h3, h4) {
+  color: var(--color-text-primary);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.5em 0 0.5em;
+}
+.workspace-markdown :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.workspace-markdown h1 { font-size: 1.5rem; }
+.workspace-markdown h2 { font-size: 1.25rem; }
+.workspace-markdown h3 { font-size: 1.1rem; }
+.workspace-markdown :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 1em; }
+.workspace-markdown :is(ul, ol) { padding-left: 1.5em; }
+.workspace-markdown ul { list-style: disc; }
+.workspace-markdown ol { list-style: decimal; }
+.workspace-markdown li { margin: 0.2em 0; }
+.workspace-markdown li > :is(ul, ol) { margin: 0.25em 0; }
+.workspace-markdown a { color: var(--color-text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.workspace-markdown blockquote { border-left: 2px solid var(--color-border-strong); padding-left: 1em; color: var(--color-text-muted); }
+.workspace-markdown :not(pre) > code { border-radius: 0.25rem; background: var(--color-surface-raised); padding: 0.1em 0.3em; }
+.workspace-markdown pre { max-width: 100%; overflow-x: auto; border-radius: 0.5rem; background: var(--color-surface-recessed); padding: 0.75rem 1rem; font-size: 0.8rem; line-height: 1.5; }
+.workspace-markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.workspace-markdown :is(th, td) { border: 1px solid var(--color-border-subtle); padding: 0.35rem 0.65rem; text-align: left; }
+.workspace-markdown th { color: var(--color-text-primary); }
+.workspace-markdown hr { border: 0; border-top: 1px solid var(--color-border-subtle); margin: 1.5em 0; }
+.workspace-markdown img { max-width: 100%; height: auto; }
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-5px); }
+}
+
+.animate-bounce {
+  animation: bounce 1s ease-in-out infinite;
+}
+
+.reasoning-slider {
+  height: 14px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.reasoning-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--color-border-strong);
+}
+
+.reasoning-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--color-border-strong);
+}
+
+.reasoning-slider::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  appearance: none;
+  border: 2px solid var(--color-surface-overlay);
+  border-radius: 9999px;
+  background: var(--color-text-primary);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.reasoning-slider::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--color-surface-overlay);
+  border-radius: 9999px;
+  background: var(--color-text-primary);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.reasoning-slider:active::-webkit-slider-thumb,
+.reasoning-slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  background: var(--color-text-primary);
+}
+
+.reasoning-slider:active::-moz-range-thumb,
+.reasoning-slider:focus-visible::-moz-range-thumb {
+  transform: scale(1.12);
+  background: var(--color-text-primary);
+}
+
+@keyframes chat-skeleton-sheen {
+  0% { transform: translateX(-135%); }
+  55%, 100% { transform: translateX(135%); }
+}
+
+@keyframes message-actions-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.message-actions-latest {
+  animation: message-actions-appear 150ms ease-out;
+}
+
+.chat-skeleton-sheen::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.035) 48%,
+    rgba(255, 255, 255, 0.065) 52%,
+    transparent 65%
+  );
+  animation: chat-skeleton-sheen 2.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-actions-latest {
+    animation: none;
+  }
+
+  .chat-skeleton-sheen::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .tool-activity-running {
+    color: var(--color-text-muted);
+    background: none;
+    animation: none;
+  }
+}

@@ -1,0 +1,832 @@
+import {
+  createHttpRuntimeTransport,
+  type RuntimeTransport,
+} from '../runtime/transport'
+import { attachmentRequest } from './attachmentRequest'
+
+let transport: RuntimeTransport = createHttpRuntimeTransport('/api')
+let commandsRequest: Promise<RuntimeCommand[]> | null = null
+
+/**
+ * Selects the single runtime endpoint mounted by the current application shell.
+ * Standalone Web keeps the default `/api`; Nebula Cloud supplies an
+ * operator-scoped gateway URL. A browser surface mounts one active runtime at
+ * a time, so container addresses and credentials never enter the UI contract.
+ */
+export function configureRuntimeTransport(nextTransport: RuntimeTransport): void {
+  transport = nextTransport
+  commandsRequest = null
+}
+
+function runtimeRequest(path: string, init?: RequestInit): Promise<Response> {
+  return transport.request(path, init)
+}
+
+/** The JSON body of a successful response; failures throw with the runtime's error. */
+async function successJson(response: Response): Promise<Record<string, unknown>> {
+  const body = await response.json().catch(() => null) as Record<string, unknown> | null
+  if (!response.ok || !body || typeof body !== 'object' || Array.isArray(body)) {
+    const error = typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`
+    throw new Error(error)
+  }
+  return body
+}
+
+export async function uploadAttachment(file: File, cwd = '.', signal?: AbortSignal): Promise<string> {
+  if (!file.size || file.size > 10 * 1024 * 1024) throw new Error('Each attachment must be between 1 byte and 10 MiB.')
+  return attachmentRequest(async signal => {
+    const response = await runtimeRequest(`/files/upload?name=${encodeURIComponent(file.name)}&cwd=${encodeURIComponent(cwd)}`, {
+      method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' }, signal,
+    })
+    if (!response.ok) throw new Error(`Attachment upload failed (${response.status}): ${await response.text()}`)
+    const result = await response.json()
+    if (typeof result.path !== 'string' || !result.path.startsWith('/') || /[\r\n]/.test(result.path)) throw new Error('Invalid attachment path')
+    return result.path
+  }, signal)
+}
+export async function deleteAttachment(path: string, signal?: AbortSignal): Promise<void> {
+  return attachmentRequest(async signal => {
+    const response = await runtimeRequest(`/files/attachment?path=${encodeURIComponent(path)}`, { method: 'DELETE', signal })
+    if (!response.ok && response.status !== 404) throw new Error(`Cannot delete attachment (${response.status})`)
+  }, signal)
+}
+
+export interface ToolDisplay {
+  label: string
+  primary: string
+  kind: 'silent' | 'command' | 'edit' | 'list' | 'json' | string
+}
+
+export interface WorkspaceChange {
+  id: string
+  path: string
+  absolute_path?: string
+  session?: string
+  run_id?: string
+  tool_call_id?: string
+  operation: 'create' | 'modify' | string
+  status: 'applied' | 'reverted' | string
+  patch?: string
+  [key: string]: unknown
+}
+
+export interface WorkspaceFileEntry {
+  name: string
+  path: string
+  type: 'directory' | 'file'
+  size: number
+}
+
+export interface WorkspaceFileContent {
+  path: string
+  content: string
+  size: number
+  binary?: boolean
+  too_large?: boolean
+}
+
+export interface SystemPromptPayload {
+  chat: string
+  system_prompt: string
+  tools: unknown[]
+}
+
+export interface ToolCallEntry {
+  id?: string
+  item_id?: string
+  name: string
+  args: Record<string, unknown>
+  result?: Record<string, unknown>
+  display?: ToolDisplay
+  created_at_ms?: number
+  completed_at_ms?: number
+}
+
+export interface Message {
+  request_id?: string
+  history_start_index?: number
+  history_end_index?: number
+  history_revision?: string
+  role: 'user' | 'assistant' | 'event' | 'thinking' | 'command'
+  content: string
+  command?: string
+  command_input?: boolean
+  format?: 'text' | 'help' | 'context' | 'usage' | 'config'
+  data?: Record<string, unknown>
+  thinking?: string
+  hook?: string
+  source?: string
+  event?: string
+  /** Automatic notices (event "terminal" or "subagent"): what finished and whether it went well. */
+  terminal?: string
+  subagent?: string
+  exit_code?: number
+  ok?: boolean
+  tool_calls?: ToolCallEntry[]
+  stopped?: boolean
+  created_at_ms?: number
+  completed_at_ms?: number
+}
+
+export type SSEEvent =
+  | { type: 'user_accepted'; message_index: number; created_at_ms: number; request_id: string }
+  | { type: 'error'; message: string }
+  | { type: 'text';        content: string }
+  | { type: 'thinking';    content: string }
+  | { type: 'tool_call';   id?: string; item_id?: string; name: string; args: Record<string, unknown>; display?: ToolDisplay }
+  | { type: 'tool_result'; id?: string; item_id?: string; name: string; result: Record<string, unknown>; display?: ToolDisplay }
+  | { type: 'user_input';  id: string; prompt: string; options: string[] }
+  | { type: 'status';       status: 'stopped' }
+  | { type: 'compaction';   content: string }
+  /** An automatic notice added to the transcript, such as a background terminal finishing. */
+  | { type: 'notice';       message: Message }
+  | { type: 'compaction_start' }
+  | { type: 'compaction_end' }
+  | { type: 'command_result'; command: string; format: 'text' | 'help' | 'context' | 'usage' | 'config'; content: string; data: Record<string, unknown> }
+
+export interface RuntimeCommand {
+  name: string
+  description: string
+}
+
+export function fetchCommands(): Promise<RuntimeCommand[]> {
+  if (!commandsRequest) {
+    const pending = runtimeRequest('/commands').then(async response => {
+      if (!response.ok) throw new Error(`Failed to fetch commands (${response.status})`)
+      const data = await response.json()
+      if (!Array.isArray(data.commands)) throw new Error('Invalid commands response')
+      return data.commands.filter((command: unknown): command is RuntimeCommand => {
+        if (!command || typeof command !== 'object') return false
+        const item = command as Record<string, unknown>
+        return typeof item.name === 'string' && typeof item.description === 'string'
+      })
+    }).catch(error => {
+      if (commandsRequest === pending) commandsRequest = null
+      throw error
+    })
+    commandsRequest = pending
+  }
+  return commandsRequest
+}
+
+/** What waits for a busy chat, in the order it will run: the user's messages and hooks. */
+export interface QueueItem {
+  id: string
+  kind: 'message' | 'hook'
+  /** The message, or the hook's name. */
+  label: string
+  content: string
+  /** A message the user chose to steer with: it runs next, as an interruption. */
+  steer: boolean
+}
+
+export type HookSSEEvent =
+  | SSEEvent
+  | { type: 'queue'; items: QueueItem[] }
+  /** A queued message of the user's starts its turn. */
+  | { type: 'queued_turn_start'; message: Message }
+  | { type: 'hook_start'; hook: string; trigger: string; content?: string; phase?: 'queued' }
+  | { type: 'hook_running'; hook: string }
+  | { type: 'hook_end';   hook: string; discarded?: boolean }
+  | { type: 'background_start'; source: 'subagent'; label?: string }
+  | { type: 'background_end'; source: 'subagent' }
+
+export interface AgentInfo {
+  name: string
+  prompt?: string
+  description?: string
+  model?: string
+  temperature?: number
+  max_tokens?: number
+  reasoning_effort?: ReasoningEffort
+  thinking?: boolean
+  tools?: Record<string, string>
+  mcp?: string[]
+  skills?: string[]
+  hooks?: string[]
+  rules?: string[]
+  commands?: string[]
+  context_limit?: number
+  auto_summarize?: boolean
+  security_mode?: SecurityMode
+  is_default?: boolean
+  profile?: Partial<AgentInfo>
+}
+
+export interface CapabilityFileInfo {
+  name: string
+  description?: string
+  content: string
+  scope: 'workspace' | 'inherited' | 'available' | string
+  source?: string
+}
+
+export interface HookInfo {
+  name: string
+  event: 'webhook' | 'telegram' | 'cron' | 'file'
+  default?: boolean
+  prompt?: string
+  path?: string
+  every?: string
+  at?: string
+  filter?: Record<string, unknown>
+  secret?: string
+  telegram_token?: string
+}
+
+export interface ToolInfo {
+  name: string
+  description?: string
+}
+
+export interface CapabilityCatalog {
+  mcps: McpInfo[]
+  skills: CapabilityFileInfo[]
+  commands: CapabilityFileInfo[]
+  hooks: HookInfo[]
+  rules: CapabilityFileInfo[]
+  tools: ToolInfo[]
+}
+
+export interface ModelInfo {
+  slug: string
+  display_name?: string
+  description?: string
+  provider?: string
+  reasoning_efforts?: string[]
+}
+
+export interface ModelCatalog {
+  models: ModelInfo[]
+  providers?: { id: string; display_name?: string; configured: boolean }[]
+  default_model: string
+  warning?: string | null
+}
+
+export interface McpInfo {
+  name: string
+  description?: string
+  transport: 'http' | 'stdio'
+  url?: string
+  command?: string[]
+  excluded_by_default: boolean
+  loaded: boolean
+  tools?: number
+  env?: Record<string, string>
+  headers?: Record<string, string>
+  include?: string[]
+  exclude?: string[]
+  state?: string
+  error?: string
+  generation?: number
+}
+
+export interface RunInfo {
+  id: string
+  chat: string
+  parent: string | null
+  source: string
+  label: string
+  status: string
+  input_prompt: string
+  input_options: string[]
+  started_at_ms: number
+  updated_at_ms: number
+  cancellable: boolean
+}
+
+export type RunStatusEvent =
+  | { type: 'run_snapshot'; runs: RunInfo[] }
+  | { type: 'run_status'; action: 'started' | 'updated' | 'finished'; run: RunInfo }
+  | { type: 'chat_title'; chat: string; display_name: string }
+
+export interface ChatSession {
+  name: string
+  display_name?: string
+  agent?: string
+  description?: string
+  has_hooks?: boolean
+  hooks_paused?: boolean
+  kind?: string
+  parent_chat?: string | null
+  purpose?: string
+  status?: string
+  terminal?: boolean
+  depth?: number
+  last_child?: boolean
+  has_next_sibling?: boolean
+  run?: RunInfo | null
+  cwd?: string
+  cwd_updated_at_ms?: number
+  workspace_root?: string
+}
+
+export interface SessionInfo {
+  chat: string
+  agent?: string | null
+  description?: string
+  model: string
+  model_source?: 'session' | 'agent' | 'config' | string
+  model_override?: string | null
+  temperature?: number
+  max_tokens?: number
+  thinking?: boolean
+  reasoning_effort: ReasoningEffort
+  reasoning_effort_source?: 'session' | 'agent' | 'config' | string
+  reasoning_effort_override?: ReasoningEffort | null
+  tools?: Record<string, string>
+  mcp?: string[]
+  skills?: string[]
+  security_mode: SecurityMode
+  security_mode_override?: Exclude<SecurityMode, 'default'> | null
+  workspace_root?: string
+  cwd?: string
+  cwd_updated_at_ms?: number
+}
+
+export type SecurityMode = 'default' | 'sandbox' | 'full'
+export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export type ReasoningEffortChoice = ReasoningEffort | 'default'
+
+export async function fetchAgents(): Promise<AgentInfo[]> {
+  const data = await successJson(await runtimeRequest('/agents'))
+  const agents = Array.isArray(data.agents) ? data.agents as AgentInfo[] : []
+  const defaultAgent = data.default as AgentInfo | undefined
+  return defaultAgent ? [{ ...defaultAgent, name: 'Default' }, ...agents] : agents
+}
+
+export type ConfigurationDocumentKind = 'agents' | 'skills' | 'rules' | 'commands'
+export interface ConfigurationDocument {
+  content: string
+  revision: string
+  exists: boolean
+  source: string
+  agent?: AgentInfo
+  skill?: { name: string; description: string; content: string }
+}
+
+async function configurationWriteError(res: Response, action: string): Promise<never> {
+  if (res.status === 409) throw new Error('This configuration changed while you were editing. Your draft has been kept. Reopen the editor and reconcile the newer changes before saving.')
+  const data = await res.json().catch(() => null) as { error?: string } | null
+  throw new Error(data?.error ?? `Failed to ${action} (${res.status})`)
+}
+
+export interface ConfigurationEntry {
+  shared_revision?: string
+  value: Record<string, unknown>
+  revision: string
+  exists: boolean
+  source: string
+}
+
+export async function fetchConfigurationEntry(kind: 'hooks' | 'mcps', name: string): Promise<ConfigurationEntry> {
+  const res = await runtimeRequest(`/configuration/entries/${kind}/${encodeURIComponent(name)}`)
+  if (!res.ok) return configurationWriteError(res, 'load configuration')
+  return res.json() as Promise<ConfigurationEntry>
+}
+
+export async function fetchConfigurationDocument(kind: ConfigurationDocumentKind, name: string): Promise<ConfigurationDocument> {
+  const res = await runtimeRequest(`/configuration/documents/${kind}/${encodeURIComponent(name)}`)
+  if (!res.ok) return configurationWriteError(res, 'load configuration')
+  return res.json() as Promise<ConfigurationDocument>
+}
+
+export async function saveAgent(name: string, agentMd: string, expectedRevision: string): Promise<void> {
+  const res = await runtimeRequest(`/agents/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent_md: agentMd, expected_revision: expectedRevision }),
+  })
+  if (!res.ok) await configurationWriteError(res, 'save agent')
+}
+
+export async function fetchMcps(): Promise<McpInfo[]> {
+  const res = await runtimeRequest('/mcps')
+  if (!res.ok) throw new Error(`Failed to load connections (${res.status})`)
+  const data = await res.json() as { mcps: McpInfo[] }
+  return data.mcps
+}
+
+export async function fetchCapabilities(): Promise<CapabilityCatalog> {
+  const res = await runtimeRequest('/capabilities')
+  if (!res.ok) throw new Error(`Failed to load capabilities (${res.status})`)
+  return res.json() as Promise<CapabilityCatalog>
+}
+
+export async function saveFileCapability(
+  kind: 'skills' | 'rules' | 'commands', name: string, content: string, expectedRevision: string,
+): Promise<void> {
+  const res = await runtimeRequest(`/capabilities/${kind}/${encodeURIComponent(name)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, expected_revision: expectedRevision }),
+  })
+  if (!res.ok) await configurationWriteError(res, `save ${kind.slice(0, -1)}`)
+}
+
+export async function saveHook(name: string, hook: Omit<HookInfo, 'name'>, expectedRevision: string, expectedSharedRevision: string): Promise<void> {
+  const res = await runtimeRequest(`/capabilities/hooks/${encodeURIComponent(name)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...hook, expected_revision: expectedRevision, expected_shared_revision: expectedSharedRevision }),
+  })
+  if (!res.ok) await configurationWriteError(res, 'save hook')
+}
+
+export async function deleteCapability(kind: 'mcps' | 'skills' | 'rules' | 'commands' | 'hooks', name: string, expectedRevision: string): Promise<void> {
+  const res = await runtimeRequest(`/capabilities/${kind}/${encodeURIComponent(name)}`, { method: 'DELETE', headers: expectedRevision ? { 'If-Match': expectedRevision } : undefined })
+  if (!res.ok) await configurationWriteError(res, 'delete capability')
+}
+
+export interface NewMcpInput {
+  name: string
+  description: string
+  transport: 'http' | 'stdio'
+  url?: string
+  command?: string[]
+  headers?: Record<string, string>
+  env?: Record<string, string>
+  include?: string[]
+  exclude?: string[]
+  excluded_by_default?: boolean
+}
+
+export async function saveMcp(input: NewMcpInput, expectedRevision: string): Promise<void> {
+  const res = await runtimeRequest('/mcps', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, expected_revision: expectedRevision }),
+  })
+  if (!res.ok) await configurationWriteError(res, 'save connection')
+}
+
+export async function fetchSession(chatName: string): Promise<SessionInfo> {
+  return await successJson(await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/session`)) as unknown as SessionInfo
+}
+
+export async function setSessionSecurityMode(chatName: string, mode: SecurityMode): Promise<SessionInfo> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/security-mode`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  })
+  if (!res.ok) throw new Error(`Failed to set security mode (${res.status})`)
+  return res.json() as Promise<SessionInfo>
+}
+
+export async function setSessionCwd(chatName: string, path: string): Promise<SessionInfo> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/cwd`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => null) as { error?: string } | null
+    const error = new Error(data?.error ?? `Failed to set project directory (${res.status})`)
+    throw error
+  }
+  const session = await res.json() as SessionInfo
+  return session
+}
+
+export async function setSessionReasoningEffort(
+  chatName: string,
+  effort: ReasoningEffortChoice,
+): Promise<SessionInfo> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/effort`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ effort }),
+  })
+  if (!res.ok) throw new Error(`Failed to set reasoning effort (${res.status})`)
+  return res.json() as Promise<SessionInfo>
+}
+
+/** A subscription plan window as its provider last reported it. */
+export interface PlanWindow {
+  provider: string
+  id: string // five_hour, seven_day, or <minutes>m
+  usedPercent?: number
+  resetsAt: number // Unix seconds
+  windowMinutes?: number
+  reportedAt?: number
+}
+
+/** Plan windows of every provider; empty on runtimes without the route. */
+export async function fetchPlanLimits(): Promise<PlanWindow[]> {
+  const res = await runtimeRequest('/usage/limits')
+  if (res.status === 404) return []
+  const data = await successJson(res)
+  return Array.isArray(data.windows) ? data.windows as PlanWindow[] : []
+}
+
+export async function fetchModels(): Promise<ModelCatalog> {
+  const res = await runtimeRequest('/models')
+  if (!res.ok) throw new Error(`Failed to fetch models (${res.status})`)
+  return res.json() as Promise<ModelCatalog>
+}
+
+export async function setSessionModel(
+  chatName: string,
+  model: string | 'default',
+): Promise<SessionInfo> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/model`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model }),
+  })
+  if (!res.ok) throw new Error(`Failed to set model (${res.status})`)
+  return res.json() as Promise<SessionInfo>
+}
+
+export async function fetchChats(): Promise<ChatSession[]> {
+  const res = await runtimeRequest('/chats')
+  if (!res.ok) throw new Error(`Failed to fetch chats (${res.status})`)
+  const data = await res.json()
+  if (!Array.isArray(data.chats)) throw new Error('Invalid chats response')
+  return data.chats as ChatSession[]
+}
+
+export interface ChatSearchResult extends ChatSession {
+  project: string
+  snippet: string
+  updated_at_ms: number
+}
+
+export interface ChatSearchPage {
+  chats: ChatSearchResult[]
+  total: number
+  total_chats: number
+  limit: number
+  offset: number
+}
+
+export async function searchChats(query: string, limit = 20, offset = 0, signal?: AbortSignal): Promise<ChatSearchPage> {
+  const params = new URLSearchParams({ q: query, limit: String(limit), offset: String(offset) })
+  const res = await runtimeRequest(`/chats/search?${params}`, { signal })
+  if (!res.ok) throw new Error(`Failed to search chats (${res.status})`)
+  const data = await res.json()
+  if (!Array.isArray(data.chats) || !Number.isInteger(data.total) || data.total < 0
+    || !Number.isInteger(data.total_chats) || data.total_chats < 0
+    || data.chats.some((chat: ChatSearchResult) => typeof chat.name !== 'string'
+      || typeof chat.project !== 'string' || typeof chat.snippet !== 'string'
+      || !Number.isFinite(chat.updated_at_ms) || Math.abs(chat.updated_at_ms) > 8640000000000000)) throw new Error('Invalid search response')
+  return data as ChatSearchPage
+}
+
+export async function setSessionAgent(chatName: string, agentName: string | null): Promise<void> {
+  const response = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/agent`, agentName === null
+    ? { method: 'DELETE' }
+    : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent: agentName }) })
+  if (!response.ok) await successJson(response)
+}
+
+export async function fetchChat(name: string): Promise<Message[]> {
+  const data = await successJson(await runtimeRequest(`/chat/${encodeURIComponent(name)}`))
+  return Array.isArray(data.messages) ? data.messages as Message[] : []
+}
+
+export async function forkChat(name: string, throughMessage: number, revision?: string): Promise<string> {
+  const response = await runtimeRequest(`/chat/${encodeURIComponent(name)}/fork`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ through_message: throughMessage, history_revision: revision ?? '' }),
+  })
+  if (!response.ok) throw new Error(await response.text())
+  return (await response.json()).chat as string
+}
+
+export async function messageImages(name: string, content: string, signal?: AbortSignal): Promise<{ label: string; url: string }[]> {
+  const response = await runtimeRequest(`/chat/${encodeURIComponent(name)}/images`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }), signal,
+  })
+  if (!response.ok) throw new Error(`Message images are unavailable (${response.status})`)
+  return (await response.json()).images
+}
+
+export async function deleteChat(name: string): Promise<void> {
+  const url = `/chat/${encodeURIComponent(name)}`
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await runtimeRequest(url, { method: 'DELETE' })
+      if (res.ok || res.status === 404) return
+      throw new Error(`Failed to delete chat (${res.status})`)
+    } catch (error) {
+      if (attempt === 1 || !(error instanceof TypeError))
+        throw error
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+  }
+}
+
+export async function respondInput(chatName: string, id: string, choice: number): Promise<void> {
+  const response = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/input`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, choice }),
+  })
+  if (!response.ok) await successJson(response)
+}
+
+export async function fetchQueue(chatName: string): Promise<QueueItem[]> {
+  const data = await successJson(await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/queue`))
+  return Array.isArray(data.items) ? data.items as QueueItem[] : []
+}
+
+/** Sends a message while the chat is busy: it waits in the chat's queue. */
+export async function enqueueMessage(chatName: string, message: string): Promise<string> {
+  const data = await successJson(await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/queue`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
+  }))
+  return typeof data.id === 'string' ? data.id : ''
+}
+
+/** Takes back one of the user's queued messages (hooks cannot be removed). */
+export async function removeQueuedMessage(chatName: string, id: string): Promise<void> {
+  await successJson(await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/queue/${encodeURIComponent(id)}`, { method: 'DELETE' }))
+}
+
+/** Stops the running turn and runs this queued message next, ahead of waiting hooks. */
+export async function steerQueuedMessage(chatName: string, id: string): Promise<void> {
+  await successJson(await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/queue/${encodeURIComponent(id)}/steer`, { method: 'POST' }))
+}
+
+export async function cancelChat(chatName: string): Promise<void> {
+  const response = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/cancel`, {
+    method: 'POST',
+  })
+  if (!response.ok) await successJson(response)
+}
+
+export async function setChatHooksPaused(chatName: string, paused: boolean): Promise<void> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/hooks`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ paused }),
+  })
+  if (!res.ok) throw new Error(`Failed to update hooks (${res.status})`)
+}
+
+export function streamMessage(
+  chatName: string,
+  message: string,
+  onEvent: (event: SSEEvent) => void,
+  onDone: () => void,
+  onError: (err: Error) => void,
+  agentName?: string,
+  securityMode?: SecurityMode,
+  reasoningEffort?: ReasoningEffort,
+  model?: string,
+  replaceLastUser?: string,
+  editIdentity?: { index: number; createdAtMs?: number; requestId?: string },
+): () => void {
+  const body: Record<string, unknown> = { message }
+  if (replaceLastUser !== undefined) body.replace_last_user = replaceLastUser
+  if (editIdentity) {
+    body.replace_last_user_index = editIdentity.index
+    body.replace_last_user_created_at_ms = editIdentity.createdAtMs ?? null
+    body.replace_last_user_request_id = editIdentity.requestId ?? null
+  }
+  if (agentName) body.agent = agentName
+  if (securityMode && securityMode !== 'default') body.security_mode = securityMode
+  if (reasoningEffort) body.reasoning_effort = reasoningEffort
+  // "default" is a UI/API sentinel that clears an override; it is never a
+  // provider model slug and must not leak into an inference request.
+  if (model && model !== 'default') body.model = model
+
+  const subscription = transport.stream<SSEEvent>(`/chat/${encodeURIComponent(chatName)}`, {
+    init: {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    onEvent,
+    onDone,
+    onError,
+  })
+  return () => subscription.cancel()
+}
+
+// Reconnect to a turn that is still streaming on the server.
+// Replays every event from the beginning of that turn so the caller can
+// rebuild the assistant message. Calls onNotFound if there is no active turn
+// (HTTP 204/404), or if any network error occurs.
+export function reconnectStream(
+  chatName: string,
+  onEvent: (event: SSEEvent) => void,
+  onDone: () => void,
+  onNotFound: () => void,
+): () => void {
+  const subscription = transport.stream<SSEEvent>(
+    `/chat/${encodeURIComponent(chatName)}/stream`,
+    {
+      completeStatuses: [204, 404],
+      onCompleteStatus: onNotFound,
+      onEvent,
+      onDone,
+      onError: onNotFound,
+    },
+  )
+  return () => subscription.cancel()
+}
+
+export function streamHookEvents(
+  chatName: string,
+  onEvent: (event: HookSSEEvent) => void,
+  onError: (err: Error) => void,
+): () => void {
+  const subscription = transport.stream<HookSSEEvent>(
+    `/chat/${encodeURIComponent(chatName)}/events`,
+    { onEvent, onError },
+  )
+  return () => subscription.cancel()
+}
+
+// Streams status for every active run so activity indicators can update in
+// sidebars without polling. The connection is re-established after a short
+// delay if the daemon or network drops it.
+export function streamRunStatus(
+  onEvent: (event: RunStatusEvent) => void,
+  onError: (err: Error) => void,
+): () => void {
+  const subscription = transport.reconnectingStream<RunStatusEvent>('/runs/events', {
+    retryDelayMs: 1000,
+    maxRetryDelayMs: 30000,
+    retryBackoffFactor: 2,
+    onEvent,
+    onError,
+  })
+  return () => subscription.cancel()
+}
+
+export async function fetchWorkspaceChange(id: string): Promise<WorkspaceChange> {
+  const response = await runtimeRequest(`/changes/${encodeURIComponent(id)}`)
+  const body = await response.json()
+  if (!response.ok || body.error) throw new Error(body.error ?? `HTTP ${response.status}`)
+  return body.change as WorkspaceChange
+}
+
+export async function fetchWorkspaceChanges(chat?: string): Promise<WorkspaceChange[]> {
+  const query = chat ? `?chat=${encodeURIComponent(chat)}` : ''
+  const response = await runtimeRequest(`/changes${query}`)
+  const body = await response.json()
+  if (!response.ok || body.error) throw new Error(body.error ?? `HTTP ${response.status}`)
+  return Array.isArray(body.changes) ? body.changes as WorkspaceChange[] : []
+}
+
+async function workspaceResponse(response: Response, action: string): Promise<Record<string, unknown>> {
+  const raw = await response.text()
+  let body: Record<string, unknown> = {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>
+  } catch { /* Older runtimes may answer with an empty or non-JSON 404. */ }
+  if (!response.ok || body.error) {
+    const message = typeof body.error === 'string'
+      ? body.error
+      : response.status === 404
+        ? `${action} is unavailable in this workspace runtime (404). Restart the operator after its runtime update.`
+        : `${action} failed (HTTP ${response.status})`
+    throw new Error(message)
+  }
+  return body
+}
+
+export async function fetchWorkspaceFiles(path = '.'): Promise<WorkspaceFileEntry[]> {
+  const response = await runtimeRequest(`/workspace/files?path=${encodeURIComponent(path)}`)
+  const body = await workspaceResponse(response, 'Workspace file listing')
+  return Array.isArray(body.entries) ? body.entries as WorkspaceFileEntry[] : []
+}
+
+export async function fetchWorkspaceFile(path: string): Promise<WorkspaceFileContent> {
+  const response = await runtimeRequest(`/workspace/file?path=${encodeURIComponent(path)}`)
+  return await workspaceResponse(response, 'Workspace file preview') as unknown as WorkspaceFileContent
+}
+
+export async function saveWorkspaceFile(path: string, content: string, expectedContent: string): Promise<WorkspaceFileContent> {
+  const response = await runtimeRequest('/workspace/file', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, content, expected_content: expectedContent }),
+  })
+  return await workspaceResponse(response, 'Workspace file save') as unknown as WorkspaceFileContent
+}
+
+export async function mutateWorkspaceChange(
+  id: string,
+  action: 'revert' | 'unrevert',
+): Promise<WorkspaceChange> {
+  const response = await runtimeRequest(
+    `/changes/${encodeURIComponent(id)}/${action}`,
+    { method: 'POST' },
+  )
+  const body = await response.json()
+  if (!response.ok || body.error) throw new Error(body.error ?? `HTTP ${response.status}`)
+  return body.change as WorkspaceChange
+}
+
+export async function fetchSystemPrompt(chat: string): Promise<SystemPromptPayload> {
+  const response = await runtimeRequest(`/chat/${encodeURIComponent(chat)}/system-prompt`)
+  const body = await response.json()
+  if (!response.ok || body.error) throw new Error(body.error ?? `HTTP ${response.status}`)
+  return body as SystemPromptPayload
+}
