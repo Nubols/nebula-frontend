@@ -1,5 +1,5 @@
-import classicSource from '../../shaders/nebula.glsl?raw'
-import cleanSource from '../../shaders/nebula-clean.glsl?raw'
+import classicSource from '../../shaders/nubols.glsl?raw'
+import cleanSource from '../../shaders/nubols-clean.glsl?raw'
 
 export type NebulaVariantId = 'clean' | 'classic'
 export type NebulaPaletteId = 'graphite' | 'lunar' | 'violet'
@@ -44,13 +44,13 @@ function palette(
   }
 }
 
-export const NEBULA_PALETTES: readonly NebulaPalette[] = [
+export const NUBOLS_PALETTES: readonly NebulaPalette[] = [
   palette('graphite', 'Graphite', ['#ffffff', '#4b4b4b', '#000000']),
   palette('lunar', 'Lunar', ['#f3f7ff', '#b6c9e8', '#1d2738']),
   palette('violet', 'Violet', ['#fbf8ff', '#c8b7df', '#2d243a']),
 ]
 
-export const NEBULA_VARIANTS: readonly NebulaVariant[] = [
+export const NUBOLS_VARIANTS: readonly NebulaVariant[] = [
   {
     id: 'classic',
     label: 'Classic',
@@ -72,9 +72,9 @@ export const NEBULA_VARIANTS: readonly NebulaVariant[] = [
 ]
 
 export function getNebulaVariant(id: string | null | undefined): NebulaVariant {
-  return NEBULA_VARIANTS.find(variant => variant.id === id) ?? NEBULA_VARIANTS[0]
+  return NUBOLS_VARIANTS.find(variant => variant.id === id) ?? NUBOLS_VARIANTS[0]
 }
 
 export function getNebulaPalette(id: string | null | undefined): NebulaPalette {
-  return NEBULA_PALETTES.find(item => item.id === id) ?? NEBULA_PALETTES[0]
+  return NUBOLS_PALETTES.find(item => item.id === id) ?? NUBOLS_PALETTES[0]
 }

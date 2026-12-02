@@ -1,4 +1,4 @@
-import type { ModelInfo } from '#nebula/lib/api'
+import type { ModelInfo } from '#nubols/lib/api'
 
 export function shortModelName(model: string): string {
   if (!model) return 'Default model'

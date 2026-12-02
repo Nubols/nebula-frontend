@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
-import { Button } from '#nebula/components/ui/button'
-import { messageImages, uploadAttachment, deleteAttachment } from '#nebula/lib/api'
-import { messageAttachments, type MessageAttachment } from '#nebula/lib/messageAttachments'
-import { editImageTokens, imageSpans } from '#nebula/lib/imageInput'
-import { getRuntimeHostServices } from '#nebula/runtime/hostServices'
+import { Button } from '#nubols/components/ui/button'
+import { messageImages, uploadAttachment, deleteAttachment } from '#nubols/lib/api'
+import { messageAttachments, type MessageAttachment } from '#nubols/lib/messageAttachments'
+import { editImageTokens, imageSpans } from '#nubols/lib/imageInput'
+import { getRuntimeHostServices } from '#nubols/runtime/hostServices'
 import { ImagePreview } from './ImagePreview'
 
 function useMessageImages(chat: string | undefined, content: string) {

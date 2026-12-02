@@ -90,7 +90,7 @@ test('updates use an app profile key rather than a release or chat identifier', 
     EMPTY_PROFILE,
   )
   expect(writtenKey).toBe(PROFILE_KEY)
-  expect(writtenKey).toBe('nebula.local-profile.v1')
+  expect(writtenKey).toBe('nubols.local-profile.v1')
 })
 
 test('reasoning preferences survive reload and invalid levels are ignored', () => {

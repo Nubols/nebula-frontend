@@ -1,4 +1,4 @@
-# Nebula frontend UI baseline
+# Nubols frontend UI baseline
 
 These references mount the real runtime workspace against its deterministic,
 backend-free development transport. The committed images are historical design

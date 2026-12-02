@@ -24,7 +24,7 @@ export interface RuntimeSubscription {
 }
 
 /**
- * Organization-neutral boundary between the shared runtime UI and Nebula.
+ * Organization-neutral boundary between the shared runtime UI and Nubols.
  *
  * Implementations may talk directly to a local daemon, proxy through a cloud
  * gateway, or use an in-memory test double. Runtime components never need to

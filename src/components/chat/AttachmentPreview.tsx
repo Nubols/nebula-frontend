@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Paperclip, X } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ImagePreview } from './ImagePreview'
-import { useObjectUrl } from '#nebula/lib/objectUrl'
+import { useObjectUrl } from '#nubols/lib/objectUrl'
 
 export function AttachmentPreview({ file, disabled, onRemove }: { file: File; disabled: boolean; onRemove: () => void }) {
   const [failedFile, setFailedFile] = useState<File | null>(null)

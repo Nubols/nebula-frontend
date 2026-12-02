@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import { Search, Folder, MessageSquare, ChevronLeft, ChevronRight, LoaderCircle, X } from 'lucide-react'
-import { ContentContainer, PageHeader } from '#nebula/components/ui/layout'
-import { Button } from '#nebula/components/ui/button'
-import { searchChats, type ChatSearchPage } from '#nebula/lib/api'
-import { displayChatTitle } from '#nebula/lib/chatTitle'
+import { ContentContainer, PageHeader } from '#nubols/components/ui/layout'
+import { Button } from '#nubols/components/ui/button'
+import { searchChats, type ChatSearchPage } from '#nubols/lib/api'
+import { displayChatTitle } from '#nubols/lib/chatTitle'
 
 export function SearchView({ onSelectChat, onNewChat, revision = '' }: { onSelectChat: (name: string) => void; onNewChat: () => void; revision?: string }) {
   const [query, setQuery] = useState('')

@@ -7,7 +7,7 @@ export interface LocalProfile {
   workspace: string
   welcomeComplete: boolean
 }
-export const PROFILE_KEY = 'nebula.local-profile.v1'
+export const PROFILE_KEY = 'nubols.local-profile.v1'
 export const EMPTY_PROFILE: LocalProfile = {
   name: '',
   defaultModel: '',

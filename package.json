@@ -10,14 +10,14 @@
     "licenses"
   ],
   "imports": {
-    "#nebula/assets/*": "./src/assets/*",
-    "#nebula/components/shader/nebulaOptions": "./src/components/shader/nebulaOptions.ts",
-    "#nebula/components/*": "./src/components/*.tsx",
-    "#nebula/hooks/*": "./src/hooks/*.ts",
-    "#nebula/lib/*": "./src/lib/*.ts",
-    "#nebula/runtime/*": "./src/runtime/*.ts",
-    "#nebula/theme/*": "./src/theme/*.ts",
-    "#nebula/shaders/*": "./src/shaders/*"
+    "#nubols/assets/*": "./src/assets/*",
+    "#nubols/components/shader/nebulaOptions": "./src/components/shader/nebulaOptions.ts",
+    "#nubols/components/*": "./src/components/*.tsx",
+    "#nubols/hooks/*": "./src/hooks/*.ts",
+    "#nubols/lib/*": "./src/lib/*.ts",
+    "#nubols/runtime/*": "./src/runtime/*.ts",
+    "#nubols/theme/*": "./src/theme/*.ts",
+    "#nubols/shaders/*": "./src/shaders/*"
   },
   "exports": {
     ".": {

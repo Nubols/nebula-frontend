@@ -1,6 +1,6 @@
-# Nebula UI
+# Nubols UI
 
-The shared React interface for [Nebula Desktop](https://github.com/Nubols/nebula-desktop) and Nebula Cloud. It includes chat, sessions, file review, agent settings and usage views.
+The shared React interface for [Nubols Desktop](https://github.com/Nubols/nebula-desktop) and Nubols Cloud. It includes chat, sessions, file review, agent settings and usage views.
 
 ## Run the preview
 

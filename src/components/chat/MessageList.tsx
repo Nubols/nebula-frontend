@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { type ChatMessage } from '#nebula/hooks/useChat'
+import { type ChatMessage } from '#nubols/hooks/useChat'
 import { MessageBubble } from './MessageBubble'
-import { cn } from '#nebula/lib/utils'
-import { completedTurnWorkspaceChanges } from '#nebula/lib/turnWorkspaceChanges'
+import { cn } from '#nubols/lib/utils'
+import { completedTurnWorkspaceChanges } from '#nubols/lib/turnWorkspaceChanges'
 
 interface Props {
   chatName?: string

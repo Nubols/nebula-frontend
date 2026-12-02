@@ -1,5 +1,5 @@
-import type { AgentInfo, ModelInfo } from '#nebula/lib/api'
-import { cn } from '#nebula/lib/utils'
+import type { AgentInfo, ModelInfo } from '#nubols/lib/api'
+import { cn } from '#nubols/lib/utils'
 import { InlineCapabilityCount, ModelIdentity, SecurityModeIcon } from '../ui/runtime-metadata'
 import { modelForSlug, securityModeLabel } from '../ui/runtime-metadata-utils'
 

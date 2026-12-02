@@ -1,7 +1,7 @@
 import { Slot } from '@radix-ui/react-slot'
 import type { VariantProps } from 'class-variance-authority'
 import { forwardRef, type HTMLAttributes } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { surfaceVariants } from './surface-variants'
 
 export interface SurfaceProps

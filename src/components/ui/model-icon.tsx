@@ -1,5 +1,5 @@
 import { Sparkles } from 'lucide-react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { companyPresentation, sourcePresentation, type IconPresentation } from './model-icon-presentation'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 

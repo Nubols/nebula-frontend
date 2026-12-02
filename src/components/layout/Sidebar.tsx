@@ -1,22 +1,22 @@
-import { HoverMenu } from '#nebula/components/ui/hover-menu'
-import { projectGroups } from '#nebula/lib/projectGroups'
+import { HoverMenu } from '#nubols/components/ui/hover-menu'
+import { projectGroups } from '#nubols/lib/projectGroups'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Blocks, Bot, Search, Settings, SquarePen,
   Folder, FolderOpen, Menu, PanelLeft, Trash2,
 } from 'lucide-react'
-import { cn } from '#nebula/lib/utils'
-import { displayChatTitle } from '#nebula/lib/chatTitle'
-import { NebulaMark } from '#nebula/components/ui/NebulaMark'
+import { cn } from '#nubols/lib/utils'
+import { displayChatTitle } from '#nubols/lib/chatTitle'
+import { NebulaMark } from '#nubols/components/ui/NebulaMark'
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
-} from '#nebula/components/ui/tooltip'
-import { Popover, PopoverContent, PopoverTrigger } from '#nebula/components/ui/popover'
-import { Button, IconButton, desktopSidebarExpandButtonClassName, mobileSidebarToggleButtonClassName } from '#nebula/components/ui/button'
-import { ScrollArea } from '#nebula/components/ui/scroll-area'
-import { type ChatSession } from '#nebula/lib/api'
-import { type RuntimeIdentityMenuItem, type RuntimeNavigationItem } from '#nebula/components/workspace/WorkspaceApp'
+} from '#nubols/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '#nubols/components/ui/popover'
+import { Button, IconButton, desktopSidebarExpandButtonClassName, mobileSidebarToggleButtonClassName } from '#nubols/components/ui/button'
+import { ScrollArea } from '#nubols/components/ui/scroll-area'
+import { type ChatSession } from '#nubols/lib/api'
+import { type RuntimeIdentityMenuItem, type RuntimeNavigationItem } from '#nubols/components/workspace/WorkspaceApp'
 
 interface Props {
   chats: ChatSession[]
@@ -47,7 +47,7 @@ const SIDEBAR_MIN_WIDTH = 240
 const SIDEBAR_MAX_WIDTH = SIDEBAR_MIN_WIDTH * 2.5
 const SIDEBAR_COLLAPSED_WIDTH = 56
 const WORKSPACE_MIN_WIDTH = 320
-const SIDEBAR_WIDTH_STORAGE_KEY = 'nebula.sidebar.width'
+const SIDEBAR_WIDTH_STORAGE_KEY = 'nubols.sidebar.width'
 const MOBILE_SIDEBAR_QUERY = '(max-width: 639px)'
 
 function isMobileSidebar(): boolean {
@@ -325,7 +325,7 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
                   </motion.span>
                 ) : (
                   <motion.span
-                    key="nebula"
+                    key="nubols"
                     className="absolute inset-0 flex items-center justify-center"
                     initial={reduceMotion ? false : { opacity: 0, scale: 0.82 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -348,7 +348,7 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
               aria-label={`${brandLabel} workspace`}
             >
               <NebulaMark />
-              <span className="nebula-wordmark font-semibold tracking-tight select-none whitespace-nowrap">
+              <span className="nubols-wordmark font-semibold tracking-tight select-none whitespace-nowrap">
                 {brandLabel}
               </span>
             </Button>

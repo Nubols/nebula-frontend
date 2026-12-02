@@ -3,8 +3,8 @@ import { ChevronDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { SecurityModeIcon } from './runtime-metadata'
-import type { SecurityMode } from '#nebula/lib/api'
-import { cn } from '#nebula/lib/utils'
+import type { SecurityMode } from '#nubols/lib/api'
+import { cn } from '#nubols/lib/utils'
 
 const modes: Array<{ mode: SecurityMode; title: string; description: string }> = [
   { mode: 'default', title: 'Default', description: 'Agent permissions apply; approved tools may write anywhere.' },

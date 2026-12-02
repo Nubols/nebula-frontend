@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import type { VariantProps } from 'class-variance-authority'
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { emptyStateVariants, loadingStateVariants, spinnerSizeVariants } from './state-variants'
 
 export interface EmptyStateProps

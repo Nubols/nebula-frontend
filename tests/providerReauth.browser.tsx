@@ -59,7 +59,7 @@ async function run() {
 
   // Firecrawl: an environment key is named; a saved key overrides it and can be disconnected.
   const firecrawl = card('Firecrawl')
-  assert(firecrawl.textContent?.includes('NEBULA_FIRECRAWL_API_KEY'), 'environment key source is shown')
+  assert(firecrawl.textContent?.includes('NUBOLS_FIRECRAWL_API_KEY'), 'environment key source is shown')
   assert(!button(firecrawl, 'Disconnect'), 'an environment key cannot be disconnected here')
   button(firecrawl, 'Add key')!.click(); await pause()
   button(firecrawl, 'Add key')!.click(); await pause()

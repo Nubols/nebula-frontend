@@ -9,7 +9,7 @@ let commandsRequest: Promise<RuntimeCommand[]> | null = null
 
 /**
  * Selects the single runtime endpoint mounted by the current application shell.
- * Standalone Web keeps the default `/api`; Nebula Cloud supplies an
+ * Standalone Web keeps the default `/api`; Nubols Cloud supplies an
  * operator-scoped gateway URL. A browser surface mounts one active runtime at
  * a time, so container addresses and credentials never enter the UI contract.
  */

@@ -1,6 +1,6 @@
 import { ChevronRight, FileCode2 } from 'lucide-react'
-import type { WorkspaceChange } from '#nebula/lib/api'
-import { parseUnifiedDiff } from '#nebula/lib/toolPresentation'
+import type { WorkspaceChange } from '#nubols/lib/api'
+import { parseUnifiedDiff } from '#nubols/lib/toolPresentation'
 
 interface ChangedFileSummary {
   path: string

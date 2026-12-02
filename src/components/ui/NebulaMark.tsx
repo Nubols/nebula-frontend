@@ -1,4 +1,4 @@
-import nebulaIcon from '#nebula/assets/nebula-mark.svg'
+import nebulaIcon from '#nubols/assets/nubols-mark.svg'
 
 export function NebulaMark({ size }: { size?: number }) {
   return (
@@ -6,7 +6,7 @@ export function NebulaMark({ size }: { size?: number }) {
       src={nebulaIcon}
       alt=""
       aria-hidden="true"
-      className="nebula-mark h-6 w-6 shrink-0 object-contain"
+      className="nubols-mark h-6 w-6 shrink-0 object-contain"
       style={size ? { width: size, height: size } : undefined}
     />
   )

@@ -5,14 +5,14 @@
   "license": "CC0-1.0",
   "upstream_sha256": "f1bea61462f33bb4989ddc32309a2837cb80682284df81d5b2fee0e87d7936fa",
   "files": {
-    "src/assets/nebula-mark.svg": {
+    "src/assets/nubols-mark.svg": {
       "sha256": "53c7ba310fbdf683e9972aa487da4db34df8d0f7eb9a0a89cd26496e207e7f35",
       "comparison": "matching SVG path geometry; white display fill adapted"
     },
-    "public/nebula-icon.png": {
+    "public/nubols-icon.png": {
       "sha256": "500d3b216eed6d0222099dc2d15eb384df4a99037331c7a4acfa9f073bd10711",
       "comparison": "Project icon copied byte-for-byte from the user-approved Cloud asset; spiral on a solid black background, including all four corners.",
-      "project_source": "nebula-cloud/apps/web/public/nebula-icon.png"
+      "project_source": "nebula-cloud/apps/web/public/nubols-icon.png"
     }
   }
 }

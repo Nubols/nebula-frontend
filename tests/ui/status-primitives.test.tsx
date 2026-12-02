@@ -22,7 +22,7 @@ describe('status and feedback primitives', () => {
   })
 
   test('uses one accessible spinner without a nested ring', () => {
-    const spinner = renderToStaticMarkup(<Spinner label="Starting Nebula" />)
+    const spinner = renderToStaticMarkup(<Spinner label="Starting Nubols" />)
     const state = renderToStaticMarkup(<LoadingState appearance="surface" label="Loading operators" />)
 
     expect(spinner).toContain('role="status"')

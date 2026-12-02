@@ -1,4 +1,4 @@
-import type { ContentBlock, ToolCallBlock } from '#nebula/hooks/useChat'
+import type { ContentBlock, ToolCallBlock } from '#nubols/hooks/useChat'
 
 /** Tool calls that read the workspace or the web, or edit files, fold into one row. */
 export type ToolGroupKind = 'explore' | 'edit'

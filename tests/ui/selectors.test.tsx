@@ -12,7 +12,7 @@ describe('selector primitives', () => {
       <SegmentedControl
         ariaLabel="Runtime"
         value="standalone"
-        options={[{ value: 'standalone', label: 'Standalone' }, { value: 'cloud', label: 'Nebula Cloud' }]}
+        options={[{ value: 'standalone', label: 'Standalone' }, { value: 'cloud', label: 'Nubols Cloud' }]}
         onValueChange={() => {}}
       />,
     )

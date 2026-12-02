@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { MessageList } from '#nebula/components/chat/MessageList'
-import { ToolPermissionContext } from '#nebula/lib/toolPermissionContext'
-import { ChatInput } from '#nebula/components/chat/ChatInput'
-import { type ChatMessage, type PendingInput } from '#nebula/hooks/useChat'
-import { type AgentInfo, type ModelInfo, type QueueItem, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nebula/lib/api'
+import { MessageList } from '#nubols/components/chat/MessageList'
+import { ToolPermissionContext } from '#nubols/lib/toolPermissionContext'
+import { ChatInput } from '#nubols/components/chat/ChatInput'
+import { type ChatMessage, type PendingInput } from '#nubols/hooks/useChat'
+import { type AgentInfo, type ModelInfo, type QueueItem, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nubols/lib/api'
 import { ShieldAlert, Check, X, ShieldCheck } from 'lucide-react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 
 interface Props {
   onFork?: (message: ChatMessage) => Promise<void>

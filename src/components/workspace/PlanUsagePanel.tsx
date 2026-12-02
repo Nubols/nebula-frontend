@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { fetchPlanLimits, type PlanWindow } from '#nebula/lib/api'
-import { UsageMeter } from '#nebula/components/ui/usage-meter'
+import { fetchPlanLimits, type PlanWindow } from '#nubols/lib/api'
+import { UsageMeter } from '#nubols/components/ui/usage-meter'
 import { planWindowLabel } from './planUsage'
 
 /**

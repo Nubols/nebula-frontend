@@ -1,19 +1,19 @@
 import { useEffect, useRef } from 'react'
-import staticNebulaMobile from '../../assets/nebula-static-mobile.webp'
-import staticNebulaMobileLight from '../../assets/nebula-static-mobile-light.webp'
-import staticNebulaDesktopSmall from '../../assets/nebula-static-desktop-sm.webp'
-import staticNebulaDesktopSmallLight from '../../assets/nebula-static-desktop-sm-light.webp'
-import staticNebulaDesktopMedium from '../../assets/nebula-static-desktop-md.webp'
-import staticNebulaDesktopMediumLight from '../../assets/nebula-static-desktop-md-light.webp'
-import staticNebulaDesktopLarge from '../../assets/nebula-static-desktop-lg.webp'
-import staticNebulaDesktopLargeLight from '../../assets/nebula-static-desktop-lg-light.webp'
+import staticNebulaMobile from '../../assets/nubols-static-mobile.webp'
+import staticNebulaMobileLight from '../../assets/nubols-static-mobile-light.webp'
+import staticNebulaDesktopSmall from '../../assets/nubols-static-desktop-sm.webp'
+import staticNebulaDesktopSmallLight from '../../assets/nubols-static-desktop-sm-light.webp'
+import staticNebulaDesktopMedium from '../../assets/nubols-static-desktop-md.webp'
+import staticNebulaDesktopMediumLight from '../../assets/nubols-static-desktop-md-light.webp'
+import staticNebulaDesktopLarge from '../../assets/nubols-static-desktop-lg.webp'
+import staticNebulaDesktopLargeLight from '../../assets/nubols-static-desktop-lg-light.webp'
 import vertexSrc from '../../shaders/vertex.glsl?raw'
 import {
   getNebulaPalette,
   getNebulaVariant,
   type NebulaPaletteId,
   type NebulaVariantId,
-} from '#nebula/components/shader/nebulaOptions'
+} from '#nubols/components/shader/nebulaOptions'
 
 interface Props {
   /** 0 = fully visible, 1 = fully faded to black */
@@ -56,11 +56,11 @@ interface StaticNebulaPictureProps {
 
 function StaticNebulaPicture({ className, mobile, desktopSmall, desktopMedium, desktopLarge }: StaticNebulaPictureProps) {
   return (
-    <picture className={`nebula-static-image-picture ${className}`}>
+    <picture className={`nubols-static-image-picture ${className}`}>
       <source media="(min-width: 2200px)" srcSet={desktopLarge} />
       <source media="(min-width: 1440px)" srcSet={desktopMedium} />
       <source media="(min-width: 1024px)" srcSet={desktopSmall} />
-      <img src={mobile} alt="" aria-hidden="true" className="nebula-static-image" decoding="async" />
+      <img src={mobile} alt="" aria-hidden="true" className="nubols-static-image" decoding="async" />
     </picture>
   )
 }
@@ -247,27 +247,27 @@ export function NebulaBackground({ fade: _fade, variant = 'classic', palette = '
         aria-hidden="true"
         data-shader-mode="static"
         data-shader-variant="none"
-        className="nebula-static-image-stack pointer-events-none"
+        className="nubols-static-image-stack pointer-events-none"
         style={{ zIndex: 0 }}
       >
-        <div className="nebula-static-image-backdrop" />
-        <div className="nebula-static-image-shell">
+        <div className="nubols-static-image-backdrop" />
+        <div className="nubols-static-image-shell">
           <StaticNebulaPicture
-            className="nebula-static-image-dark"
+            className="nubols-static-image-dark"
             mobile={staticNebulaMobile}
             desktopSmall={staticNebulaDesktopSmall}
             desktopMedium={staticNebulaDesktopMedium}
             desktopLarge={staticNebulaDesktopLarge}
           />
           <StaticNebulaPicture
-            className="nebula-static-image-light"
+            className="nubols-static-image-light"
             mobile={staticNebulaMobileLight}
             desktopSmall={staticNebulaDesktopSmallLight}
             desktopMedium={staticNebulaDesktopMediumLight}
             desktopLarge={staticNebulaDesktopLargeLight}
           />
         </div>
-        <div className="nebula-static-image-bottom-fade" />
+        <div className="nubols-static-image-bottom-fade" />
       </div>
     )
   }
@@ -278,7 +278,7 @@ export function NebulaBackground({ fade: _fade, variant = 'classic', palette = '
       aria-hidden="true"
       data-shader-mode={SHOULD_ANIMATE ? 'animated' : 'static'}
       data-shader-variant={variantConfig.id}
-      className="nebula-scroll-canvas pointer-events-none absolute inset-x-0 top-0 block h-[100dvh] w-full"
+      className="nubols-scroll-canvas pointer-events-none absolute inset-x-0 top-0 block h-[100dvh] w-full"
       style={{ zIndex: 0, imageRendering: 'auto' }}
     />
   )

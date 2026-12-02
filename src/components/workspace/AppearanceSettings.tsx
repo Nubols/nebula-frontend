@@ -1,7 +1,7 @@
-import { SettingsPage, SettingsRow, SettingsSection } from '#nebula/components/ui/settings-layout'
-import { ThemeModePicker } from '#nebula/components/ui/theme-mode-picker'
-import { Switch } from '#nebula/components/ui/switch'
-import { useBorderPreference, useThemePreference } from '#nebula/theme/theme'
+import { SettingsPage, SettingsRow, SettingsSection } from '#nubols/components/ui/settings-layout'
+import { ThemeModePicker } from '#nubols/components/ui/theme-mode-picker'
+import { Switch } from '#nubols/components/ui/switch'
+import { useBorderPreference, useThemePreference } from '#nubols/theme/theme'
 
 export function AppearanceSettings() {
   const { preference, resolvedTheme, setPreference } = useThemePreference()

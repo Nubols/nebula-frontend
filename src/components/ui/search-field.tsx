@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import { Search } from 'lucide-react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 
 /**
  * The app's search box (settings, model picker, changed files). Escape first

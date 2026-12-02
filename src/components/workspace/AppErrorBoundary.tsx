@@ -17,7 +17,7 @@ export class AppErrorBoundary extends Component<
       >
         <div className="max-w-lg rounded-xl border border-[var(--color-border-subtle)] p-6">
           <h1 className="text-xl font-semibold">
-            Nebula couldn’t open this screen
+            Nubols couldn’t open this screen
           </h1>
           <p className="mt-3 text-sm text-[var(--color-text-muted)]">
             The interface encountered an error. Reload to try again.
@@ -30,7 +30,7 @@ export class AppErrorBoundary extends Component<
             onClick={() => window.location.reload()}
             className="mt-5 rounded-lg bg-[var(--color-control-primary)] px-4 py-2 text-sm text-[var(--color-control-on-primary)]"
           >
-            Reload Nebula
+            Reload Nubols
           </button>
         </div>
       </main>

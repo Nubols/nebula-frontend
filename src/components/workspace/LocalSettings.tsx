@@ -91,7 +91,7 @@ export function LocalSettings({
           <SettingsRow
             label="Folder for new chats"
             htmlFor="settings-workspace-folder"
-            description={<>A folder on the machine running Nebula; “.” is the folder it started in. This chat uses <code className="break-all">{workspace}</code>.</>}
+            description={<>A folder on the machine running Nubols; “.” is the folder it started in. This chat uses <code className="break-all">{workspace}</code>.</>}
           >
             {textField('workspace', { id: 'settings-workspace-folder', mono: true })}
           </SettingsRow>

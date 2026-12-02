@@ -24,15 +24,15 @@ describe('background chat behavior', () => {
     const chats: ChatSession[] = [
       {
         name: 'parent',
-        cwd: '/home/nebula/workspace/gradient',
-        workspace_root: '/home/nebula/workspace',
+        cwd: '/home/nubols/workspace/gradient',
+        workspace_root: '/home/nubols/workspace',
       },
       {
         name: 'sub-review',
         kind: 'subagent',
         parent_chat: 'parent',
-        cwd: '/home/nebula/workspace',
-        workspace_root: '/home/nebula/workspace',
+        cwd: '/home/nubols/workspace',
+        workspace_root: '/home/nubols/workspace',
       },
     ]
 

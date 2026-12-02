@@ -651,7 +651,7 @@ html[data-theme='light'] .runtime-shader-vignette {
   opacity: 1;
 }
 
-.nebula-wordmark {
+.nubols-wordmark {
   position: relative;
   top: 2px;
   color: var(--color-text-primary);
@@ -660,11 +660,11 @@ html[data-theme='light'] .runtime-shader-vignette {
   line-height: 1;
 }
 
-.nebula-mark {
+.nubols-mark {
   filter: none;
 }
 
-html[data-theme='light'] .nebula-mark {
+html[data-theme='light'] .nubols-mark {
   filter: brightness(0) saturate(100%) opacity(0.84);
 }
 
@@ -895,7 +895,7 @@ html[data-theme='light'] .empty-state-heading-blob::before {
   );
 }
 
-.nebula-scroll-canvas {
+.nubols-scroll-canvas {
   -webkit-mask-image: linear-gradient(
     to bottom,
     #000 0%,
@@ -916,13 +916,13 @@ html[data-theme='light'] .empty-state-heading-blob::before {
 
 /* The no-GPU path uses a captured shader frame, so it keeps the atmosphere
    without creating a WebGL context or any animation work. */
-.nebula-static-image-shell {
+.nubols-static-image-shell {
   position: absolute;
   inset: 0;
   overflow: hidden;
 }
 
-.nebula-static-image-stack {
+.nubols-static-image-stack {
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -930,19 +930,19 @@ html[data-theme='light'] .empty-state-heading-blob::before {
   isolation: isolate;
 }
 
-.nebula-static-image-backdrop {
+.nubols-static-image-backdrop {
   position: absolute;
   inset: 0;
   z-index: -1;
   background-color: #000;
 }
 
-html[data-theme='light'] .nebula-static-image-stack,
-html[data-theme='light'] .nebula-static-image-backdrop {
+html[data-theme='light'] .nubols-static-image-stack,
+html[data-theme='light'] .nubols-static-image-backdrop {
   background: var(--color-surface-page);
 }
 
-.nebula-static-image-bottom-fade {
+.nubols-static-image-bottom-fade {
   position: absolute;
   inset: 45% 0 0;
   background: linear-gradient(
@@ -953,7 +953,7 @@ html[data-theme='light'] .nebula-static-image-backdrop {
   );
 }
 
-html[data-theme='light'] .nebula-static-image-bottom-fade {
+html[data-theme='light'] .nubols-static-image-bottom-fade {
   background: linear-gradient(
     to bottom,
     rgb(250 250 250 / 0%) 0%,
@@ -962,41 +962,41 @@ html[data-theme='light'] .nebula-static-image-bottom-fade {
   );
 }
 
-.nebula-static-image-shell picture,
-.nebula-static-image {
+.nubols-static-image-shell picture,
+.nubols-static-image {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.nebula-static-image-picture {
+.nubols-static-image-picture {
   position: absolute;
   inset: 0;
 }
 
-.nebula-static-image-light {
+.nubols-static-image-light {
   display: none !important;
 }
 
-.nebula-static-image-shell .nebula-static-image-dark,
-html[data-theme='light'] .nebula-static-image-shell .nebula-static-image-light {
+.nubols-static-image-shell .nubols-static-image-dark,
+html[data-theme='light'] .nubols-static-image-shell .nubols-static-image-light {
   display: block !important;
 }
 
-html[data-theme='light'] .nebula-static-image-shell .nebula-static-image-dark {
+html[data-theme='light'] .nubols-static-image-shell .nubols-static-image-dark {
   display: none !important;
 }
 
-.nebula-static-image {
+.nubols-static-image {
   object-fit: cover;
   object-position: center;
 }
 
-html[data-theme='light'] .nebula-static-image {
+html[data-theme='light'] .nubols-static-image {
   opacity: 0.78;
 }
 
-.nebula-static-fallback {
+.nubols-static-fallback {
   position: absolute;
   top: 0;
   right: 0;
@@ -1113,7 +1113,7 @@ html[data-theme='light'] .nebula-static-image {
   background-size: cover;
 }
 
-.nebula-static-fallback::before {
+.nubols-static-fallback::before {
   position: absolute;
   inset: -18%;
   content: "";
@@ -1127,7 +1127,7 @@ html[data-theme='light'] .nebula-static-image {
   filter: blur(46px);
 }
 
-.nebula-static-fallback::after {
+.nubols-static-fallback::after {
   position: absolute;
   inset: -14%;
   content: "";

@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path'
 
 const root = resolve(import.meta.dir, '..')
 const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-const fixture = mkdtempSync(join(tmpdir(), 'nebula-package-consumer-'))
+const fixture = mkdtempSync(join(tmpdir(), 'nubols-package-consumer-'))
 const run = (cwd: string, args: string[]) => {
   const result = Bun.spawnSync(args, { cwd, stdout: 'inherit', stderr: 'inherit' })
   if (result.exitCode !== 0) throw new Error(`Consumer verification failed: ${args.join(' ')}`)

@@ -9,29 +9,29 @@ import {
 } from 'lucide-react'
 import { createElement as createSyntaxElement, type createElementProps } from 'react-syntax-highlighter'
 import { refractor } from 'refractor/all'
-import { SearchField } from '#nebula/components/ui/search-field'
-import { ScrollArea } from '#nebula/components/ui/scroll-area'
-import { Tabs, TabsList } from '#nebula/components/ui/tabs'
-import { WorkspaceTab } from '#nebula/components/ui/workspace-tab'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
-import { Popover, PopoverContent, PopoverTrigger } from '#nebula/components/ui/popover'
-import { cn } from '#nebula/lib/utils'
+import { SearchField } from '#nubols/components/ui/search-field'
+import { ScrollArea } from '#nubols/components/ui/scroll-area'
+import { Tabs, TabsList } from '#nubols/components/ui/tabs'
+import { WorkspaceTab } from '#nubols/components/ui/workspace-tab'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '#nubols/components/ui/popover'
+import { cn } from '#nubols/lib/utils'
 import { menuItemVariants } from '../ui/floating-variants'
-import { DEFAULT_WORKSPACE_ROOT, initialWorkspaceDirectory, resolveWorkspaceDirectory, type ResolvedWorkspaceDirectory } from '#nebula/lib/workspacePath'
-import { useThemePreference } from '#nebula/theme/theme'
+import { DEFAULT_WORKSPACE_ROOT, initialWorkspaceDirectory, resolveWorkspaceDirectory, type ResolvedWorkspaceDirectory } from '#nubols/lib/workspacePath'
+import { useThemePreference } from '#nubols/theme/theme'
 import {
   fetchSystemPrompt, fetchWorkspaceChange, fetchWorkspaceChanges, fetchWorkspaceFile,
   fetchWorkspaceFiles, mutateWorkspaceChange, saveWorkspaceFile,
   type SystemPromptPayload, type WorkspaceChange, type WorkspaceFileContent,
   type WorkspaceFileEntry,
-} from '#nebula/lib/api'
-import { parseUnifiedDiff } from '#nebula/lib/toolPresentation'
-import { splitSyntaxNodesAtLineBreaks } from '#nebula/lib/workspaceSyntax'
-import { prismSyntaxStyle, codeTypography } from '#nebula/lib/syntaxTheme'
+} from '#nubols/lib/api'
+import { parseUnifiedDiff } from '#nubols/lib/toolPresentation'
+import { splitSyntaxNodesAtLineBreaks } from '#nubols/lib/workspaceSyntax'
+import { prismSyntaxStyle, codeTypography } from '#nubols/lib/syntaxTheme'
 import { DiffCodeContent } from '../ui/DiffCodeContent'
 import { WorkspaceCodeEditor } from './WorkspaceCodeEditor'
-import { ALL_REVIEW_TURNS, LATEST_REVIEW_TURN, changesForReviewTurn, groupReviewChangesByTurn, reviewTurnOptions, reviewTurnSelectionForChange, type ReviewTurnOption } from '#nebula/lib/reviewTurns'
-import type { ReviewChangeSelectionRequest } from '#nebula/lib/turnWorkspaceChanges'
+import { ALL_REVIEW_TURNS, LATEST_REVIEW_TURN, changesForReviewTurn, groupReviewChangesByTurn, reviewTurnOptions, reviewTurnSelectionForChange, type ReviewTurnOption } from '#nubols/lib/reviewTurns'
+import type { ReviewChangeSelectionRequest } from '#nubols/lib/turnWorkspaceChanges'
 
 const FileIcon = lazy(() => import('@react-symbols/icons/utils').then(module => ({ default: module.FileIcon })))
 const explorerLayoutStyle = { '--workbench-explorer-width': 'min(18rem, max(0px, calc(100% - var(--workbench-content-reserve, 7rem))))' } as CSSProperties
@@ -46,8 +46,8 @@ function FileAction({ label, onClick, disabled, children }: { label: string; onC
   </Tooltip>
 }
 
-export type { WorkbenchView } from '#nebula/components/workspace/WorkbenchMenu'
-import type { WorkbenchView } from '#nebula/components/workspace/WorkbenchMenu'
+export type { WorkbenchView } from '#nubols/components/workspace/WorkbenchMenu'
+import type { WorkbenchView } from '#nubols/components/workspace/WorkbenchMenu'
 
 export const WorkspaceWorkbench = memo(function WorkspaceWorkbench({
   view,

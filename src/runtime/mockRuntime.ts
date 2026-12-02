@@ -8,13 +8,13 @@ import type {
   RunStatusEvent,
   SSEEvent,
   SessionInfo,
-} from '#nebula/lib/api'
+} from '#nubols/lib/api'
 import type {
   RuntimeReconnectOptions,
   RuntimeStreamOptions,
   RuntimeSubscription,
   RuntimeTransport,
-} from '#nebula/runtime/transport'
+} from '#nubols/runtime/transport'
 
 const previewChat = 'preview-design-system'
 
@@ -93,7 +93,7 @@ const chats: ChatSession[] = [
 const agents: AgentInfo[] = [
   {
     name: 'Frontend',
-    description: 'Builds and reviews Nebula product interfaces.',
+    description: 'Builds and reviews Nubols product interfaces.',
     model: 'gpt-5.2-codex',
     reasoning_effort: 'medium',
     security_mode: 'sandbox',
@@ -175,7 +175,7 @@ const approvalRun = {
   input_prompt: 'Allow tool: Bash\n\nRun the test suite before editing these files?',
   input_options: ['Allow', 'Deny'], started_at_ms: 1_770_000_000_000,
   updated_at_ms: 1_770_000_001_000, cancellable: true,
-} satisfies import('#nebula/lib/api').RunInfo
+} satisfies import('#nubols/lib/api').RunInfo
 
 const messages: Message[] = [
   {
@@ -380,7 +380,7 @@ function json(data: unknown, init?: ResponseInit): Response {
 }
 
 function normalizedPath(path: string): string {
-  return new URL(path, 'https://preview.nebula.local').pathname
+  return new URL(path, 'https://preview.nubols.local').pathname
 }
 
 function createSubscription(run: () => void): RuntimeSubscription {
@@ -416,7 +416,7 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
           : chat),
     })
     if (route === '/chats/search') {
-      const params = new URL(path, 'https://preview.nebula.local').searchParams
+      const params = new URL(path, 'https://preview.nubols.local').searchParams
       const query = (params.get('q') ?? '').toLowerCase().trim()
       const limit = Number(params.get('limit') ?? 20)
       const offset = Number(params.get('offset') ?? 0)
@@ -469,7 +469,7 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
     if (route === '/capabilities') return json(capabilities)
 
     if (route === '/changes/combined') {
-      const file = changeIdPath.get(new URL(path, 'https://preview.nebula.local').searchParams.get('from') ?? '')
+      const file = changeIdPath.get(new URL(path, 'https://preview.nubols.local').searchParams.get('from') ?? '')
       return file ? json({ ok: true, path: file, patch: previewPatches[file] ?? '' }) : json({ error: 'change not found' }, { status: 404 })
     }
     const changeMatch = route.match(/^\/changes\/([^/]+)$/)

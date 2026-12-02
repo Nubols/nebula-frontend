@@ -1,42 +1,42 @@
 import '../index.css'
 
-export { default as RuntimeWorkspace } from '#nebula/components/workspace/WorkspaceApp'
-export type { RuntimeNavigationItem, RuntimeWorkspaceProps, RuntimeWorkspaceView, RuntimeSettingsSection } from '#nebula/components/workspace/WorkspaceApp'
-export { ProviderSettings } from '#nebula/components/workspace/ProviderSettings'
-export type { ProviderSettingsProps } from '#nebula/components/workspace/ProviderSettings'
-export { AppearanceSettings } from '#nebula/components/workspace/AppearanceSettings'
-export { SettingsShell } from '#nebula/components/workspace/SettingsShell'
-export type { SettingsSection, SettingsShellProps } from '#nebula/components/workspace/SettingsShell'
-export { NebulaMark } from '#nebula/components/ui/NebulaMark'
-export { windowChromeStyle, DESKTOP_TITLEBAR_HEIGHT } from '#nebula/lib/windowChrome'
-export type { WindowChrome } from '#nebula/lib/windowChrome'
-export { NebulaBackground } from '#nebula/components/shader/NebulaBackground'
-export { Button, IconButton, LinkButton } from '#nebula/components/ui/button'
-export { Badge, StatusBadge, StatusDot } from '#nebula/components/ui/badge'
-export type { BadgeProps, StatusBadgeProps, StatusDotProps } from '#nebula/components/ui/badge'
-export { Checkbox, Field, FormMessage, Input, Textarea } from '#nebula/components/ui/form'
-export type { CheckboxProps, FieldProps, FormMessageProps, InputProps, TextareaProps } from '#nebula/components/ui/form'
-export { EmptyState, LoadingState, Spinner } from '#nebula/components/ui/state'
-export type { EmptyStateProps, LoadingStateProps, SpinnerProps } from '#nebula/components/ui/state'
-export { CapabilityCountChip, MetadataChip } from '#nebula/components/ui/metadata-chip'
-export type { CapabilityCountChipProps, MetadataChipProps } from '#nebula/components/ui/metadata-chip'
-export { ContentContainer, PageHeader } from '#nebula/components/ui/layout'
-export { ScrollArea } from '#nebula/components/ui/scroll-area'
-export type { ScrollAreaProps } from '#nebula/components/ui/scroll-area'
-export { ModelCompanyIcon, ModelSourceIcon } from '#nebula/components/ui/model-icon'
-export type { ModelIconProps } from '#nebula/components/ui/model-icon'
-export { Card, Surface } from '#nebula/components/ui/surface'
-export { WorkspaceCard } from '#nebula/components/ui/workspace-card'
-export type { WorkspaceCardProps } from '#nebula/components/ui/workspace-card'
-export { Tabs, TabsContent, TabsList, TabsTrigger } from '#nebula/components/ui/tabs'
-export { WorkspaceTab } from '#nebula/components/ui/workspace-tab'
-export { ThemeModePicker } from '#nebula/components/ui/theme-mode-picker'
-export { Switch } from '#nebula/components/ui/switch'
-export { SegmentedControl } from '#nebula/components/ui/segmented-control'
-export type { SegmentedControlProps, SegmentedOption } from '#nebula/components/ui/segmented-control'
-export { ContextSelect } from '#nebula/components/ui/context-select'
-export type { ContextSelectOption } from '#nebula/components/ui/context-select'
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
+export { default as RuntimeWorkspace } from '#nubols/components/workspace/WorkspaceApp'
+export type { RuntimeNavigationItem, RuntimeWorkspaceProps, RuntimeWorkspaceView, RuntimeSettingsSection } from '#nubols/components/workspace/WorkspaceApp'
+export { ProviderSettings } from '#nubols/components/workspace/ProviderSettings'
+export type { ProviderSettingsProps } from '#nubols/components/workspace/ProviderSettings'
+export { AppearanceSettings } from '#nubols/components/workspace/AppearanceSettings'
+export { SettingsShell } from '#nubols/components/workspace/SettingsShell'
+export type { SettingsSection, SettingsShellProps } from '#nubols/components/workspace/SettingsShell'
+export { NebulaMark } from '#nubols/components/ui/NebulaMark'
+export { windowChromeStyle, DESKTOP_TITLEBAR_HEIGHT } from '#nubols/lib/windowChrome'
+export type { WindowChrome } from '#nubols/lib/windowChrome'
+export { NebulaBackground } from '#nubols/components/shader/NebulaBackground'
+export { Button, IconButton, LinkButton } from '#nubols/components/ui/button'
+export { Badge, StatusBadge, StatusDot } from '#nubols/components/ui/badge'
+export type { BadgeProps, StatusBadgeProps, StatusDotProps } from '#nubols/components/ui/badge'
+export { Checkbox, Field, FormMessage, Input, Textarea } from '#nubols/components/ui/form'
+export type { CheckboxProps, FieldProps, FormMessageProps, InputProps, TextareaProps } from '#nubols/components/ui/form'
+export { EmptyState, LoadingState, Spinner } from '#nubols/components/ui/state'
+export type { EmptyStateProps, LoadingStateProps, SpinnerProps } from '#nubols/components/ui/state'
+export { CapabilityCountChip, MetadataChip } from '#nubols/components/ui/metadata-chip'
+export type { CapabilityCountChipProps, MetadataChipProps } from '#nubols/components/ui/metadata-chip'
+export { ContentContainer, PageHeader } from '#nubols/components/ui/layout'
+export { ScrollArea } from '#nubols/components/ui/scroll-area'
+export type { ScrollAreaProps } from '#nubols/components/ui/scroll-area'
+export { ModelCompanyIcon, ModelSourceIcon } from '#nubols/components/ui/model-icon'
+export type { ModelIconProps } from '#nubols/components/ui/model-icon'
+export { Card, Surface } from '#nubols/components/ui/surface'
+export { WorkspaceCard } from '#nubols/components/ui/workspace-card'
+export type { WorkspaceCardProps } from '#nubols/components/ui/workspace-card'
+export { Tabs, TabsContent, TabsList, TabsTrigger } from '#nubols/components/ui/tabs'
+export { WorkspaceTab } from '#nubols/components/ui/workspace-tab'
+export { ThemeModePicker } from '#nubols/components/ui/theme-mode-picker'
+export { Switch } from '#nubols/components/ui/switch'
+export { SegmentedControl } from '#nubols/components/ui/segmented-control'
+export type { SegmentedControlProps, SegmentedOption } from '#nubols/components/ui/segmented-control'
+export { ContextSelect } from '#nubols/components/ui/context-select'
+export type { ContextSelectOption } from '#nubols/components/ui/context-select'
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
 export {
   applyTheme,
   getThemePreference,
@@ -45,16 +45,16 @@ export {
   setBrowserChromeColor,
   setThemePreference,
   useThemePreference,
-} from '#nebula/theme/theme'
+} from '#nubols/theme/theme'
 export {
   applyBorderPreference,
   getBorderPreference,
   initializeBorders,
   setBorderPreference,
   useBorderPreference,
-} from '#nebula/theme/theme'
-export type { BorderPreference, ResolvedTheme, ThemePreference } from '#nebula/theme/theme'
-export { createHttpRuntimeTransport, createLocalRuntimeTransport } from '#nebula/runtime/transport'
+} from '#nubols/theme/theme'
+export type { BorderPreference, ResolvedTheme, ThemePreference } from '#nubols/theme/theme'
+export { createHttpRuntimeTransport, createLocalRuntimeTransport } from '#nubols/runtime/transport'
 export type {
   HttpRuntimeTransportOptions,
   LocalRuntimeTransportOptions,
@@ -63,7 +63,7 @@ export type {
   RuntimeStreamOptions,
   RuntimeSubscription,
   RuntimeTransport,
-} from '#nebula/runtime/transport'
+} from '#nubols/runtime/transport'
 
 export type {
   AgentInfo,
@@ -75,7 +75,7 @@ export type {
   ReasoningEffortChoice,
   SecurityMode,
   SessionInfo,
-} from '#nebula/lib/api'
+} from '#nubols/lib/api'
 
 export { configureRuntimeHostServices, getRuntimeHostServices } from './hostServices'
 export type { RuntimeHostServices, ClaudeSetupProps } from './hostServices'

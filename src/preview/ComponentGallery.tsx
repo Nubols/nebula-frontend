@@ -172,7 +172,7 @@ export default function ComponentGallery() {
             <ScrollArea className="h-24">
               <ul className="space-y-2 py-2 text-xs">{Array.from({ length: 10 }, (_, index) => <li key={index}>Session {index + 1}</li>)}</ul>
             </ScrollArea>
-            <CodeBlock code="nebula --help" language="bash" />
+            <CodeBlock code="nubols --help" language="bash" />
           </Sample>
         </div>
       </details>

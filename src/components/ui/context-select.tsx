@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '#nebula/components/ui/popover'
-import { cn } from '#nebula/lib/utils'
+import { Popover, PopoverContent, PopoverTrigger } from '#nubols/components/ui/popover'
+import { cn } from '#nubols/lib/utils'
 import { menuItemVariants } from './floating-variants'
 
 export interface ContextSelectOption<T extends string> {

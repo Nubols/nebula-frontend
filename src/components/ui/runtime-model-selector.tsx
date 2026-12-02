@@ -1,5 +1,5 @@
 import { EffortSlider } from './effort-slider'
-import { useModelAccent } from '#nebula/hooks/useModelAccent'
+import { useModelAccent } from '#nubols/hooks/useModelAccent'
 import { useContext, useState, useEffect } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -19,7 +19,7 @@ import { ModelIdentity } from './runtime-metadata'
 import { ModelSelectionList } from './model-select'
 import { effortLabel } from './runtime-metadata-utils'
 
-import { ProviderConfigurationContext } from '#nebula/lib/providerConfigurationContext'
+import { ProviderConfigurationContext } from '#nubols/lib/providerConfigurationContext'
 
 export function RuntimeModelSelector({
   models = [],

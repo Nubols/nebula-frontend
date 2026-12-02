@@ -1,4 +1,4 @@
-export const DEFAULT_WORKSPACE_ROOT = '/home/nebula/workspace'
+export const DEFAULT_WORKSPACE_ROOT = '/home/nubols/workspace'
 
 export function projectDirectoryLabel(cwd: string, workspaceRoot?: string): string {
   if (!cwd || cwd === '.') return 'Workspace'

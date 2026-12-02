@@ -44,7 +44,7 @@
     "src/assets/model-icons/companies/meituan.svg": {
       "source": "https://raw.githubusercontent.com/simple-icons/simple-icons/4d29a35c954699b389a834aacc97dd6e7e74143c/icons/meituan.svg",
       "sha256": "c030f195b10a59303cce3e32c0e11c4e16b7bf6806a280cf88ede1702103303b",
-      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nebula theme",
+      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nubols theme",
       "previous_sha256": "c030f195b10a59303cce3e32c0e11c4e16b7bf6806a280cf88ede1702103303b"
     },
     "src/assets/model-icons/companies/meta.svg": {
@@ -80,7 +80,7 @@
     "src/assets/model-icons/companies/xiaomi.svg": {
       "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/xiaomimimo.svg",
       "sha256": "fb775502df4850675a040c341322f66595c14b47c03050b709e59685d1d2cb52",
-      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nebula theme",
+      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nubols theme",
       "previous_sha256": "ce1488a53a0357b104b6cb871650261f63fc1c8f3cedeefbffed32107038c01b"
     },
     "src/assets/model-icons/companies/zai.svg": {
@@ -96,7 +96,7 @@
     "src/assets/model-icons/sources/opencode.svg": {
       "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/8a1b2821bb768c484fe8da20c5e1838b6bf551a9/packages/static-svg/icons/opencode.svg",
       "sha256": "70d77b59997fb75c629e2f2a6dddb10d1c96e80c293e40744f38f29fdc2a3059",
-      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nebula theme",
+      "comparison": "replaced unverified legacy asset with this licensed upstream SVG; display fill adapted for Nubols theme",
       "previous_sha256": "4e84f87aa7bc2a5f8a72eeb08d3d4f1836b422189256d0bd5e7bfabc830d7ed0"
     },
     "src/assets/model-icons/sources/openrouter.svg": {

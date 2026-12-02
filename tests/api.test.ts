@@ -38,9 +38,9 @@ test('attachments upload raw bytes through configured transport with an escaped 
     expect(path).toBe('/files/upload?name=my%20cv.pdf&cwd=.')
     expect(init?.method).toBe('POST')
     expect(init?.body).toBe(file)
-    return Response.json({ path: '/workspace/.nebula-attachments/cv.pdf' })
+    return Response.json({ path: '/workspace/.nubols-attachments/cv.pdf' })
   } } as RuntimeTransport)
-  expect(await uploadAttachment(file)).toBe('/workspace/.nebula-attachments/cv.pdf')
+  expect(await uploadAttachment(file)).toBe('/workspace/.nubols-attachments/cv.pdf')
   await expect(uploadAttachment(new File([], 'empty'))).rejects.toThrow()
 })
 test('attachment removal uses the authenticated runtime transport', async () => {
@@ -256,12 +256,12 @@ test('local runtime transport routes directly and adds desktop authentication', 
     token: 'desktop-secret',
   })
   await localTransport.request('/health/ready', {
-    headers: { 'X-Nebula-Test': 'yes' },
+    headers: { 'X-Nubols-Test': 'yes' },
   })
 
   expect(requestUrl).toBe('http://127.0.0.1:7777/health/ready')
   expect(requestHeaders.get('authorization')).toBe('Bearer desktop-secret')
-  expect(requestHeaders.get('x-nebula-test')).toBe('yes')
+  expect(requestHeaders.get('x-nubols-test')).toBe('yes')
   expect(globalThis.fetch).toBe(fetchStub)
 })
 
@@ -395,7 +395,7 @@ test('configuration editors send the captured revision without fetching a replac
 })
 
 test('document reads return content and revision together; deletion carries that revision', async () => {
-  const document = { content: 'old', revision: 'opened', exists: true, source: '/workspace/.nebula/rules/style.md' }
+  const document = { content: 'old', revision: 'opened', exists: true, source: '/workspace/.nubols/rules/style.md' }
   configureRuntimeTransport({ request: async (path: string, init?: RequestInit) => {
     if (!init?.method) {
       expect(path).toBe('/configuration/documents/rules/style')

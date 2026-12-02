@@ -1,6 +1,6 @@
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area'
 import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { scrollAreaScrollbarClassName, scrollAreaThumbClassName } from './scroll-area-variants'
 
 export interface ScrollAreaProps extends ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root> {

@@ -1,12 +1,12 @@
 import { createElement, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Bot, ChevronDown, ChevronRight, FileDiff, FilePenLine, FileSearch, FileText, Globe2, List, Loader2, Redo2, Search, Terminal, Undo2, Wrench, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { DiffCodeContent } from '../ui/DiffCodeContent'
-import { Switch } from '#nebula/components/ui/switch'
+import { Switch } from '#nubols/components/ui/switch'
 import { capabilityMetadata } from '../ui/capability-metadata'
-import { type ToolCallBlock as ToolCallBlockType } from '#nebula/hooks/useChat'
-import { fetchCombinedChangePatch, fetchWorkspaceChange, mutateWorkspaceChange, type WorkspaceChange } from '#nebula/lib/api'
+import { type ToolCallBlock as ToolCallBlockType } from '#nubols/hooks/useChat'
+import { fetchCombinedChangePatch, fetchWorkspaceChange, mutateWorkspaceChange, type WorkspaceChange } from '#nubols/lib/api'
 import {
   changeFromResult,
   isRulesDeferral,
@@ -15,13 +15,13 @@ import {
   parseUnifiedDiff,
   toolActivityDescription,
   type DiffLine,
-} from '#nebula/lib/toolPresentation'
+} from '#nubols/lib/toolPresentation'
 
 const toolResultFailed = toolCallFailed
 
-import { ToolPermissionContext } from '#nebula/lib/toolPermissionContext'
-import { TOOL_ENTRANCE } from '#nebula/lib/toolMotion'
-import { editsByFile, singleTarget, splitLiveGroup, toolCallFailed, toolGroupSummary, type ToolGroupKind } from '#nebula/lib/toolGroups'
+import { ToolPermissionContext } from '#nubols/lib/toolPermissionContext'
+import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
+import { editsByFile, singleTarget, splitLiveGroup, toolCallFailed, toolGroupSummary, type ToolGroupKind } from '#nubols/lib/toolGroups'
 
 export const ToolCallCard = memo(function ToolCallCard({ toolCall }: { toolCall: ToolCallBlockType }) {
   const permissionTool = useContext(ToolPermissionContext)
