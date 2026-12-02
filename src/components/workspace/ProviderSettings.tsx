@@ -1,14 +1,14 @@
 import { settingsFieldClassName } from '../ui/settings-field'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ExternalLink, Eye, EyeOff, LogOut } from 'lucide-react'
-import { Button } from '#nebula/components/ui/button'
-import { Surface } from '#nebula/components/ui/surface'
-import { ModelSourceIcon } from '#nebula/components/ui/model-icon'
+import { Button } from '#nubols/components/ui/button'
+import { Surface } from '#nubols/components/ui/surface'
+import { ModelSourceIcon } from '#nubols/components/ui/model-icon'
 import { fieldControlVariants } from '../ui/form-variants'
-import { cn } from '#nebula/lib/utils'
-import type { RuntimeTransport } from '#nebula/runtime/transport'
-import { openExternalLink, openExternalUrl } from '#nebula/lib/externalLink'
-import { getRuntimeHostServices, type RuntimeHostServices } from '#nebula/runtime/hostServices'
+import { cn } from '#nubols/lib/utils'
+import type { RuntimeTransport } from '#nubols/runtime/transport'
+import { openExternalLink, openExternalUrl } from '#nubols/lib/externalLink'
+import { getRuntimeHostServices, type RuntimeHostServices } from '#nubols/runtime/hostServices'
 import { TooltipProvider } from '../ui/tooltip'
 
 export interface ProviderSettingsProps {
@@ -123,7 +123,7 @@ interface ApiKeyStatus {
 
 /**
  * One card for providers connected with an API key (OpenCode Go, Firecrawl).
- * The runtime stores the key beneath NEBULA_DIR/oauth and never returns it.
+ * The runtime stores the key beneath NUBOLS_DIR/oauth and never returns it.
  * A key saved here takes priority over the provider's environment variable.
  */
 function ApiKeyProviderCard({
@@ -407,7 +407,7 @@ function OllamaCard({ transport, appearance, onAvailableChange, onChanged }: {
           <p className="mt-1 text-[12px] leading-5 text-[var(--color-text-muted)]">
             {detail ?? (status === 'failed'
               ? 'Could not check Ollama.'
-              : <>Local models, free to run. Start the server with <code>ollama serve</code> where Nebula runs.</>)}
+              : <>Local models, free to run. Start the server with <code>ollama serve</code> where Nubols runs.</>)}
           </p>
         </div>
         {status === 'checking' ? <ProviderActionSkeleton /> : (
@@ -428,7 +428,7 @@ function OllamaCard({ transport, appearance, onAvailableChange, onChanged }: {
  * the neutral /auth/chatgpt, /auth/claude, /auth/opencode, /auth/openrouter, /auth/ollama and
  * /auth/firecrawl endpoints, which a local
  * standalone shell or the authenticated cloud gateway can both serve.
- * Provider credentials are persisted by the runtime (NEBULA_DIR/oauth) and
+ * Provider credentials are persisted by the runtime (NUBOLS_DIR/oauth) and
  * existing stored credentials are never returned to this panel. A new API
  * key is submitted to the runtime and cleared from the form after saving.
  */
@@ -451,7 +451,7 @@ export function ProviderSettings({
     void transport.request('/auth/chatgpt', { signal: controller.signal })
       .then(async response => {
         if (response.status === 404) {
-          setChatGptError('Update the Nebula runtime to connect with ChatGPT.')
+          setChatGptError('Update the Nubols runtime to connect with ChatGPT.')
           setChatGptState('unavailable')
           return
         }
@@ -511,7 +511,7 @@ export function ProviderSettings({
     setChatGptError('')
     try {
       const response = await transport.request('/auth/chatgpt', { method: 'DELETE' })
-      if (response.status === 404 || response.status === 405) throw new Error('This runtime cannot disconnect ChatGPT. Update Nebula and try again.')
+      if (response.status === 404 || response.status === 405) throw new Error('This runtime cannot disconnect ChatGPT. Update Nubols and try again.')
       if (!response.ok) throw new Error('Could not disconnect ChatGPT')
       setChatGptState('disconnected')
       onProviderConnected?.()
@@ -535,7 +535,7 @@ export function ProviderSettings({
       }
       if (environment === 'remote' && !payload.callback_supported) {
         await transport.request(`/auth/chatgpt/${encodeURIComponent(payload.flow_id)}`, { method: 'DELETE' })
-        throw new Error('Restart your operator to update Nebula before signing in remotely.')
+        throw new Error('Restart your operator to update Nubols before signing in remotely.')
       }
       const url = new URL(payload.authorization_url)
       if (url.origin !== 'https://auth.openai.com' || url.pathname !== '/api/accounts/authorize') {
@@ -576,7 +576,7 @@ export function ProviderSettings({
   const [claudeAttempt, setClaudeAttempt] = useState(0)
   const [claudeSetupState, setClaudeSetupState] = useState<'running' | 'checking' | 'done' | 'failed'>('running')
   const ClaudeSetup = providerHostServices?.claudeSetup ?? getRuntimeHostServices().claudeSetup
-  const claudeEnvironment = providerHostServices?.claudeEnvironmentLabel ?? getRuntimeHostServices().claudeEnvironmentLabel ?? 'the environment where Nebula runs'
+  const claudeEnvironment = providerHostServices?.claudeEnvironmentLabel ?? getRuntimeHostServices().claudeEnvironmentLabel ?? 'the environment where Nubols runs'
   useEffect(() => {
     const controller = new AbortController()
     void readClaudeState(transport, controller.signal)
@@ -663,7 +663,7 @@ export function ProviderSettings({
               Codex
             </p>
             <p className="mt-1 text-[12px] leading-5 text-[var(--color-text-muted)]">
-              Use your ChatGPT plan to run OpenAI models in Nebula.
+              Use your ChatGPT plan to run OpenAI models in Nubols.
             </p>
           </div>
           {chatGptState === 'checking' ? <ProviderActionSkeleton /> : chatGptState === 'connected' ? (
@@ -690,7 +690,7 @@ export function ProviderSettings({
             <p role="status" className="text-[11px] leading-5 text-[var(--color-text-muted)]">
               {environment === 'remote'
                 ? 'Open the sign-in link on your computer. If it ends at a localhost connection error, copy that full URL and paste it below.'
-                : 'Finish signing in in a browser on the same machine as Nebula.'}
+                : 'Finish signing in in a browser on the same machine as Nubols.'}
             </p>
             <div className="flex items-center gap-2">
               <Button variant="secondary" className="h-8" onClick={() => { void cancelChatGptLogin() }}>
@@ -740,7 +740,7 @@ export function ProviderSettings({
                   : claudeAction && claudeError ? 'Setup stopped. Review the output below or retry.'
                   : claudeAction === 'install' ? 'Installing the official Claude Code CLI…'
                   : claudeAction === 'login' ? 'Complete Claude’s sign-in below. Your credentials stay with Claude Code.'
-                  : claudeState === 'missing' ? `Install Claude Code in ${claudeEnvironment} to use it with Nebula.`
+                  : claudeState === 'missing' ? `Install Claude Code in ${claudeEnvironment} to use it with Nubols.`
                   : claudeState === 'signed_out' ? `Claude Code is installed in ${claudeEnvironment}. Sign in to connect it.`
                   : claudeState === 'error' ? 'Could not check Claude Code. Retry or open setup help.'
                   : `Use the Claude Code sign-in in ${claudeEnvironment}.`}
@@ -832,7 +832,7 @@ export function ProviderSettings({
         )}
         placeholder="sk-or-…"
         keyLabel="OpenRouter API key"
-        environmentVariable="NEBULA_OPENROUTER_API_KEY"
+        environmentVariable="NUBOLS_OPENROUTER_API_KEY"
         appearance={appearance}
         hideWhenUnsupported
         onChanged={onProviderConnected}
@@ -869,7 +869,7 @@ export function ProviderSettings({
         )}
         placeholder="fc-…"
         keyLabel="Firecrawl API key"
-        environmentVariable="NEBULA_FIRECRAWL_API_KEY"
+        environmentVariable="NUBOLS_FIRECRAWL_API_KEY"
         appearance={appearance}
         hideWhenUnsupported
       />

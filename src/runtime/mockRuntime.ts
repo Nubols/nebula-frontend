@@ -8,13 +8,13 @@ import type {
   RunStatusEvent,
   SSEEvent,
   SessionInfo,
-} from '#nebula/lib/api'
+} from '#nubols/lib/api'
 import type {
   RuntimeReconnectOptions,
   RuntimeStreamOptions,
   RuntimeSubscription,
   RuntimeTransport,
-} from '#nebula/runtime/transport'
+} from '#nubols/runtime/transport'
 
 const previewChat = 'preview-design-system'
 
@@ -77,7 +77,7 @@ const chats: ChatSession[] = [
     name: previewChat,
     display_name: 'Refine the design system',
     agent: 'Frontend',
-    cwd: '/workspace/nebula-frontend',
+    cwd: '/workspace/nubols-frontend',
     workspace_root: '/workspace',
     has_hooks: true,
   },
@@ -85,7 +85,7 @@ const chats: ChatSession[] = [
     name: 'preview-runtime-api',
     display_name: 'Document the Runtime API',
     agent: 'Default',
-    cwd: '/workspace/nebula-agent',
+    cwd: '/workspace/nubols-agent',
     workspace_root: '/workspace',
   },
 ]
@@ -93,7 +93,7 @@ const chats: ChatSession[] = [
 const agents: AgentInfo[] = [
   {
     name: 'Frontend',
-    description: 'Builds and reviews Nebula product interfaces.',
+    description: 'Builds and reviews Nubols product interfaces.',
     model: 'gpt-5.2-codex',
     reasoning_effort: 'medium',
     security_mode: 'sandbox',
@@ -164,7 +164,7 @@ const session: SessionInfo = {
   reasoning_effort: 'medium',
   security_mode: 'default',
   workspace_root: '/workspace',
-  cwd: '/workspace/nebula-frontend',
+  cwd: '/workspace/nubols-frontend',
   mcp: ['github'],
   skills: ['frontend-design'],
 }
@@ -175,7 +175,7 @@ const approvalRun = {
   input_prompt: 'Allow tool: Bash\n\nRun the test suite before editing these files?',
   input_options: ['Allow', 'Deny'], started_at_ms: 1_770_000_000_000,
   updated_at_ms: 1_770_000_001_000, cancellable: true,
-} satisfies import('#nebula/lib/api').RunInfo
+} satisfies import('#nubols/lib/api').RunInfo
 
 const messages: Message[] = [
   {
@@ -227,14 +227,14 @@ const search = (pattern: string) => call('search_files', { pattern }, { matches:
 
 // Each preview file's net change, served for one edit or a combined run.
 const previewPatches: Record<string, string> = {
-  'nebula-agent/include/tui/selector.hpp': `@@ -83,6 +83,7 @@ struct SettingRow {
+  'nubols-agent/include/tui/selector.hpp': `@@ -83,6 +83,7 @@ struct SettingRow {
      std::optional<long long> maximum;
      long long step = 1;
      std::string unit = "tokens";
 +    std::vector<std::string> choices = {};
  };
  `,
-  'nebula-agent/src/tui/selector.cc': `@@ -277,7 +277,7 @@ static LiveRenderFrame render_live_rows(
+  'nubols-agent/src/tui/selector.cc': `@@ -277,7 +277,7 @@ static LiveRenderFrame render_live_rows(
  // ---- Input reading ----
  
  enum class Key { Up, Down, Left, Right, Toggle, Enter, Escape, Cancel, Other };
@@ -252,7 +252,7 @@ const previewPatches: Record<string, string> = {
 +            else if (setting.enabled && setting.show_value && setting.numeric) {
                  auto value = std::to_string(setting.value);
 `,
-  'nebula-agent/src/tui/commands.cc': `@@ -1095,7 +1095,7 @@ void register_builtin_commands() {
+  'nubols-agent/src/tui/commands.cc': `@@ -1095,7 +1095,7 @@ void register_builtin_commands() {
                        }});
  
 -    register_command({"config", "Configure session limits and hooks",
@@ -268,7 +268,7 @@ const previewPatches: Record<string, string> = {
 +                                  });
                                if (!saved.empty())
 `,
-  'nebula-agent/src/hooks/hooks_runner.cc': `@@ -52,6 +52,9 @@ std::vector<std::string> hook_targets(
+  'nubols-agent/src/hooks/hooks_runner.cc': `@@ -52,6 +52,9 @@ std::vector<std::string> hook_targets(
      std::vector<std::string> targets;
 +    // /config can turn hooks off for every chat.
 +    if (!load_config().value("hooks_enabled", true))
@@ -298,10 +298,10 @@ const activityMessages: Message[] = [
     role: 'assistant',
     content: 'Let me look at how the pickers read keys and where `/config` saves its values.',
     tool_calls: [
-      read('nebula-agent/src/tui/selector.cc'), read('nebula-agent/src/session/session.cc'), read('nebula-agent/src/tui/selector.cc'),
+      read('nubols-agent/src/tui/selector.cc'), read('nubols-agent/src/session/session.cc'), read('nubols-agent/src/tui/selector.cc'),
       search("enum class LiveKey|LiveKey read_|case 'C'|case 'D'"), search('dispatch_session_command|configure_session'),
-      read('nebula-agent/src/runtime/configuration/configuration.cc'), search('dispatch_session_command|enum class SecurityMode'),
-      read('nebula-agent/include/runtime/configuration/commands.hpp'),
+      read('nubols-agent/src/runtime/configuration/configuration.cc'), search('dispatch_session_command|enum class SecurityMode'),
+      read('nubols-agent/include/runtime/configuration/commands.hpp'),
       call('create_subagent', { name: 'global-config', task: 'Own the /config global settings.' }, { ok: true, chat: 'sub-global-config' }),
     ],
   },
@@ -309,17 +309,17 @@ const activityMessages: Message[] = [
     role: 'assistant',
     content: 'The settings menu needs a row that cycles through choices for the security mode. Updating the selector first.',
     tool_calls: [
-      read('nebula-agent/src/tui/commands.cc'), read('nebula-agent/src/tui/selector.cc'),
-      edit('nebula-agent/include/tui/selector.hpp'),
-      ...Array.from({ length: 8 }, () => edit('nebula-agent/src/tui/selector.cc')),
+      read('nubols-agent/src/tui/commands.cc'), read('nubols-agent/src/tui/selector.cc'),
+      edit('nubols-agent/include/tui/selector.hpp'),
+      ...Array.from({ length: 8 }, () => edit('nubols-agent/src/tui/selector.cc')),
     ],
   },
   {
     role: 'assistant',
     content: 'Next, `/effort` gets the same Ctrl+D default as `/models`.',
     tool_calls: [
-      search('valid_reasoning_effort|reasoning_efforts'), read('nebula-agent/src/remote/model_catalog.cc'),
-      ...Array.from({ length: 4 }, () => edit('nebula-agent/src/tui/commands.cc')),
+      search('valid_reasoning_effort|reasoning_efforts'), read('nubols-agent/src/remote/model_catalog.cc'),
+      ...Array.from({ length: 4 }, () => edit('nubols-agent/src/tui/commands.cc')),
       call('bash', { cmd: 'make -j2 test' }, { exit_code: 0, output: 'suite 0' }),
     ],
   },
@@ -341,7 +341,7 @@ const activityMessages: Message[] = [
   {
     role: 'assistant',
     content: 'The push touched the hook runner, so I am checking how hooks are switched off.',
-    tool_calls: [read('nebula-agent/docs/hooks.md'), search('hook_targets'), read('nebula-agent/src/hooks/hooks_runner.cc'), edit('nebula-agent/src/hooks/hooks_runner.cc')],
+    tool_calls: [read('nubols-agent/docs/hooks.md'), search('hook_targets'), read('nubols-agent/src/hooks/hooks_runner.cc'), edit('nubols-agent/src/hooks/hooks_runner.cc')],
   },
 ]
 rememberChanges(activityMessages)
@@ -351,11 +351,11 @@ rememberChanges(activityMessages)
 // the combined diff can be watched as they form.
 function replayTurn(): (SSEEvent | { delay: number } | { save: Message[] })[] {
   const calls = [
-    read('nebula-agent/src/tui/commands.cc'), read('nebula-agent/src/tui/commands.cc'),
-    read('nebula-agent/src/tui/selector.cc'), read('nebula-agent/src/remote/model_catalog.cc'),
+    read('nubols-agent/src/tui/commands.cc'), read('nubols-agent/src/tui/commands.cc'),
+    read('nubols-agent/src/tui/selector.cc'), read('nubols-agent/src/remote/model_catalog.cc'),
     search('register_command\\(\\{"effort"'),
-    edit('nebula-agent/src/tui/commands.cc'), edit('nebula-agent/src/tui/commands.cc'),
-    edit('nebula-agent/include/tui/selector.hpp'),
+    edit('nubols-agent/src/tui/commands.cc'), edit('nubols-agent/src/tui/commands.cc'),
+    edit('nubols-agent/include/tui/selector.hpp'),
     call('bash', { cmd: 'make -j2 test' }, { exit_code: 0, output: 'suite 0' }),
   ]
   rememberChanges([{ role: 'assistant', content: '', tool_calls: calls }])
@@ -380,7 +380,7 @@ function json(data: unknown, init?: ResponseInit): Response {
 }
 
 function normalizedPath(path: string): string {
-  return new URL(path, 'https://preview.nebula.local').pathname
+  return new URL(path, 'https://preview.nubols.local').pathname
 }
 
 function createSubscription(run: () => void): RuntimeSubscription {
@@ -416,7 +416,7 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
           : chat),
     })
     if (route === '/chats/search') {
-      const params = new URL(path, 'https://preview.nebula.local').searchParams
+      const params = new URL(path, 'https://preview.nubols.local').searchParams
       const query = (params.get('q') ?? '').toLowerCase().trim()
       const limit = Number(params.get('limit') ?? 20)
       const offset = Number(params.get('offset') ?? 0)
@@ -469,7 +469,7 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
     if (route === '/capabilities') return json(capabilities)
 
     if (route === '/changes/combined') {
-      const file = changeIdPath.get(new URL(path, 'https://preview.nebula.local').searchParams.get('from') ?? '')
+      const file = changeIdPath.get(new URL(path, 'https://preview.nubols.local').searchParams.get('from') ?? '')
       return file ? json({ ok: true, path: file, patch: previewPatches[file] ?? '' }) : json({ error: 'change not found' }, { status: 404 })
     }
     const changeMatch = route.match(/^\/changes\/([^/]+)$/)

@@ -1,5 +1,5 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { capabilityMetadata, formatMetadataCount, type CapabilityIconKind } from './capability-metadata'
 
 export interface MetadataChipProps extends HTMLAttributes<HTMLSpanElement> {

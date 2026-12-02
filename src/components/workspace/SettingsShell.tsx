@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { cn } from '#nebula/lib/utils'
-import { Button, IconButton } from '#nebula/components/ui/button'
-import { ScrollArea } from '#nebula/components/ui/scroll-area'
-import { SearchField } from '#nebula/components/ui/search-field'
-import { TooltipProvider } from '#nebula/components/ui/tooltip'
+import { cn } from '#nubols/lib/utils'
+import { Button, IconButton } from '#nubols/components/ui/button'
+import { ScrollArea } from '#nubols/components/ui/scroll-area'
+import { SearchField } from '#nubols/components/ui/search-field'
+import { TooltipProvider } from '#nubols/components/ui/tooltip'
 
 export interface SettingsSection {
   id: string

@@ -1,6 +1,6 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { floatingSurfaceVariants } from './floating-variants'
 
 export function TooltipProvider(props: ComponentPropsWithoutRef<typeof TooltipPrimitive.Provider>) {

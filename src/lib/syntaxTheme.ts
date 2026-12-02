@@ -1,9 +1,9 @@
 import { HighlightStyle } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
-import type { ResolvedTheme } from '#nebula/theme/theme'
-import { codeForeground, prismSyntaxStyle } from '#nebula/lib/prismStyle'
+import type { ResolvedTheme } from '#nubols/theme/theme'
+import { codeForeground, prismSyntaxStyle } from '#nubols/lib/prismStyle'
 
-export { codeForeground, codeTypography, prismSyntaxStyle } from '#nebula/lib/prismStyle'
+export { codeForeground, codeTypography, prismSyntaxStyle } from '#nubols/lib/prismStyle'
 
 function editorStyle(theme: ResolvedTheme): HighlightStyle {
   const prism = prismSyntaxStyle(theme)

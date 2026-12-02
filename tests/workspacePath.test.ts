@@ -20,18 +20,18 @@ describe('workspace file paths', () => {
   })
 
   test('uses the active chat directory as a workspace-relative browser root', () => {
-    expect(initialWorkspaceDirectory('/home/nebula/workspace/project/nested', DEFAULT_WORKSPACE_ROOT)).toEqual({
-      absolutePath: '/home/nebula/workspace/project/nested',
+    expect(initialWorkspaceDirectory('/home/nubols/workspace/project/nested', DEFAULT_WORKSPACE_ROOT)).toEqual({
+      absolutePath: '/home/nubols/workspace/project/nested',
       relativePath: 'project/nested',
     })
     expect(resolveWorkspaceDirectory('project/../other', DEFAULT_WORKSPACE_ROOT)).toEqual({
-      absolutePath: '/home/nebula/workspace/other',
+      absolutePath: '/home/nubols/workspace/other',
       relativePath: 'other',
     })
   })
 
   test('rejects paths outside the runtime workspace and falls back for an external chat cwd', () => {
-    expect(() => resolveWorkspaceDirectory('/etc', DEFAULT_WORKSPACE_ROOT)).toThrow('inside /home/nebula/workspace')
+    expect(() => resolveWorkspaceDirectory('/etc', DEFAULT_WORKSPACE_ROOT)).toThrow('inside /home/nubols/workspace')
     expect(initialWorkspaceDirectory('/tmp/project', DEFAULT_WORKSPACE_ROOT).relativePath).toBe('.')
   })
 })
@@ -44,8 +44,8 @@ test('filesystem-root workspaces can browse children without losing the first pa
   expect(resolveWorkspaceDirectory('project/../other', '/')).toEqual({
     absolutePath: '/other', relativePath: 'other',
   })
-  expect(initialWorkspaceDirectory('/home/nebula', '/')).toEqual({
-    absolutePath: '/home/nebula', relativePath: 'home/nebula',
+  expect(initialWorkspaceDirectory('/home/nubols', '/')).toEqual({
+    absolutePath: '/home/nubols', relativePath: 'home/nubols',
   })
   expect(resolveWorkspaceDirectory('/', '/')).toEqual({ absolutePath: '/', relativePath: '.' })
 })

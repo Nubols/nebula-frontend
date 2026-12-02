@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
-import type { ThemePreference } from '#nebula/theme/theme'
+import type { ThemePreference } from '#nubols/theme/theme'
 
 const modes = [
   { value: 'system', label: 'System', Icon: Monitor },

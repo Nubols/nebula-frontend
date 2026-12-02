@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { PrismLight } from 'react-syntax-highlighter'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
-import { codeLanguage } from '#nebula/lib/codeLanguages'
-import { codeTypography, prismSyntaxStyle } from '#nebula/lib/prismStyle'
-import { cn } from '#nebula/lib/utils'
-import { useThemePreference } from '#nebula/theme/theme'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
+import { codeLanguage } from '#nubols/lib/codeLanguages'
+import { codeTypography, prismSyntaxStyle } from '#nubols/lib/prismStyle'
+import { cn } from '#nubols/lib/utils'
+import { useThemePreference } from '#nubols/theme/theme'
 
 type CopyState = 'idle' | 'copied' | 'failed'
 

@@ -1,4 +1,4 @@
-import { UsageMeter } from '#nebula/components/ui/usage-meter'
+import { UsageMeter } from '#nubols/components/ui/usage-meter'
 import { usageSnapshotCache, usageSnapshotKey, type ReadyUsageState } from './usageSnapshots'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'

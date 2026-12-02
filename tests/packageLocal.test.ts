@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 
 for (const scenario of ['invalid-version', 'existing-archive', 'invalid-consumer', 'existing-prerelease']) {
   test(`package preflight preserves files for ${scenario}`, () => {
-    const directory = mkdtempSync(join(tmpdir(), 'nebula-package-version-'))
+    const directory = mkdtempSync(join(tmpdir(), 'nubols-package-version-'))
     try {
       const root = join(directory, 'ui')
       const consumer = join(directory, 'host')

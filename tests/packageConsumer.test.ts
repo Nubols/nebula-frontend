@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 test('package consumer removes its temporary workspace when packing fails', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'nebula-consumer-cleanup-'))
+  const directory = mkdtempSync(join(tmpdir(), 'nubols-consumer-cleanup-'))
   try {
     const root = join(directory, 'repo')
     mkdirSync(join(root, 'scripts'), { recursive: true })

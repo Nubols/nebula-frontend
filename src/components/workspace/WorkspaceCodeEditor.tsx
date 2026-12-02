@@ -4,8 +4,8 @@ import { LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { Compartment } from '@codemirror/state'
 import { EditorView, drawSelection, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
-import { useThemePreference } from '#nebula/theme/theme'
-import { codeForeground, codeTypography, editorSyntaxStyles } from '#nebula/lib/syntaxTheme'
+import { useThemePreference } from '#nubols/theme/theme'
+import { codeForeground, codeTypography, editorSyntaxStyles } from '#nubols/lib/syntaxTheme'
 
 interface Props {
   path: string

@@ -1,4 +1,4 @@
-/** Matches nebula-agent's display_chat_title; never invent capitalization. */
+/** Matches nubols-agent's display_chat_title; never invent capitalization. */
 export function displayChatTitle(name: string): string {
   const legacySlug = !/[_%A-Z ]/.test(name)
   const spaced = name.replace(/_/g, ' ')

@@ -1,34 +1,34 @@
-import { SettingsPage } from '#nebula/components/ui/settings-layout'
+import { SettingsPage } from '#nubols/components/ui/settings-layout'
 import { PlanUsagePanel } from './PlanUsagePanel'
 import { PLAN_PROVIDERS } from './planUsage'
-import { ModelSourceIcon } from '#nebula/components/ui/model-icon'
-import type { HoverMenuItem } from '#nebula/components/ui/hover-menu'
+import { ModelSourceIcon } from '#nubols/components/ui/model-icon'
+import type { HoverMenuItem } from '#nubols/components/ui/hover-menu'
 import { lazy, Suspense, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import { Bot, Cpu, Gauge, Palette, PlugZap, Settings, Settings2 } from 'lucide-react'
-import { Sidebar } from '#nebula/components/layout/Sidebar'
-import { ChatPanel } from '#nebula/components/layout/ChatPanel'
-import { WorkbenchMenu, type WorkbenchView } from '#nebula/components/workspace/WorkbenchMenu'
-import { AgentsView } from '#nebula/components/layout/AgentsView'
-import { ConnectionsView } from '#nebula/components/layout/ConnectionsView'
-import { SearchView } from '#nebula/components/layout/SearchView'
-import { ProviderSettings, type ProviderSettingsProps } from '#nebula/components/workspace/ProviderSettings'
-import { AppearanceSettings } from '#nebula/components/workspace/AppearanceSettings'
+import { Sidebar } from '#nubols/components/layout/Sidebar'
+import { ChatPanel } from '#nubols/components/layout/ChatPanel'
+import { WorkbenchMenu, type WorkbenchView } from '#nubols/components/workspace/WorkbenchMenu'
+import { AgentsView } from '#nubols/components/layout/AgentsView'
+import { ConnectionsView } from '#nubols/components/layout/ConnectionsView'
+import { SearchView } from '#nubols/components/layout/SearchView'
+import { ProviderSettings, type ProviderSettingsProps } from '#nubols/components/workspace/ProviderSettings'
+import { AppearanceSettings } from '#nubols/components/workspace/AppearanceSettings'
 import { WelcomeSetup } from './WelcomeSetup'
-import { ProviderConfigurationContext } from '#nebula/lib/providerConfigurationContext'
+import { ProviderConfigurationContext } from '#nubols/lib/providerConfigurationContext'
 import { getRuntimeHostServices } from '../../runtime/hostServices'
 import { LocalSettings } from './LocalSettings'
 import { EMPTY_PROFILE, readLocalProfile, saveLocalProfile, type LocalProfile } from '../../lib/localProfile'
-import { SettingsShell, type SettingsSection } from '#nebula/components/workspace/SettingsShell'
-import { useChats } from '#nebula/hooks/useChats'
-import { useChat, type ChatMessage } from '#nebula/hooks/useChat'
-import { fetchChat, forkChat } from '#nebula/lib/api'
-import { configureRuntimeTransport, fetchAgents, saveRuntimeDefaults, fetchMcps, fetchModels, fetchSession, setSessionAgent, setSessionCwd, setSessionModel, setSessionReasoningEffort, setSessionSecurityMode, type AgentInfo, type McpInfo, type ModelInfo, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nebula/lib/api'
-import type { ReviewChangeSelectionRequest } from '#nebula/lib/turnWorkspaceChanges'
-import { workspaceRefreshRevision } from '#nebula/lib/reviewTurns'
-import { createHttpRuntimeTransport, type RuntimeTransport } from '#nebula/runtime/transport'
+import { SettingsShell, type SettingsSection } from '#nubols/components/workspace/SettingsShell'
+import { useChats } from '#nubols/hooks/useChats'
+import { useChat, type ChatMessage } from '#nubols/hooks/useChat'
+import { fetchChat, forkChat } from '#nubols/lib/api'
+import { configureRuntimeTransport, fetchAgents, saveRuntimeDefaults, fetchMcps, fetchModels, fetchSession, setSessionAgent, setSessionCwd, setSessionModel, setSessionReasoningEffort, setSessionSecurityMode, type AgentInfo, type McpInfo, type ModelInfo, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nubols/lib/api'
+import type { ReviewChangeSelectionRequest } from '#nubols/lib/turnWorkspaceChanges'
+import { workspaceRefreshRevision } from '#nubols/lib/reviewTurns'
+import { createHttpRuntimeTransport, type RuntimeTransport } from '#nubols/runtime/transport'
 
-const WorkspaceWorkbench = lazy(() => import('#nebula/components/workspace/Workbench')
+const WorkspaceWorkbench = lazy(() => import('#nubols/components/workspace/Workbench')
   .then(module => ({ default: module.WorkspaceWorkbench })))
 const EMPTY_NAVIGATION: RuntimeNavigationItem[] = []
 
@@ -72,7 +72,7 @@ export interface RuntimeNavigationItem {
   label: string
   icon: ReactNode
   active?: boolean
-  /** Whether this host-owned view exposes the shared Nebula shader. */
+  /** Whether this host-owned view exposes the shared Nubols shader. */
   background?: 'shader' | 'plain'
   /** Keep host-owned content mounted while another workspace view is active. */
   keepMounted?: boolean
@@ -147,7 +147,7 @@ export default function WorkspaceApp({
   transport,
   runtimeBaseUrl,
   catalogRevision = 0,
-  brandLabel = 'Nebula',
+  brandLabel = 'Nubols',
   identityLabel = 'Local workspace',
   identityInitial = 'L',
   identityMenuItems = [],

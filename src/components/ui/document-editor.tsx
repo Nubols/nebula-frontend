@@ -1,5 +1,5 @@
 import { forwardRef, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 
 export function DocumentEditor({ className, ...props }: HTMLAttributes<HTMLElement>) {
   return <section className={cn('w-full min-w-0', className)} {...props} />

@@ -1,23 +1,23 @@
 import { ConfigurationSnapshot, UsageSnapshot } from './RuntimeCommandSnapshot'
-import { cn } from '#nebula/lib/utils'
-import { type ChatMessage, type ContentBlock } from '#nebula/hooks/useChat'
-import { LiveToolGroup, ToolCallCard, ToolGroupRow } from '#nebula/components/chat/ToolCallCard'
-import { groupToolBlocks } from '#nebula/lib/toolGroups'
-import { hookIcon } from '#nebula/lib/hookPresentation'
-import { TurnChangeSummary } from '#nebula/components/chat/TurnChangeSummary'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
-import type { WorkspaceChange } from '#nebula/lib/api'
+import { cn } from '#nubols/lib/utils'
+import { type ChatMessage, type ContentBlock } from '#nubols/hooks/useChat'
+import { LiveToolGroup, ToolCallCard, ToolGroupRow } from '#nubols/components/chat/ToolCallCard'
+import { groupToolBlocks } from '#nubols/lib/toolGroups'
+import { hookIcon } from '#nubols/lib/hookPresentation'
+import { TurnChangeSummary } from '#nubols/components/chat/TurnChangeSummary'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
+import type { WorkspaceChange } from '#nubols/lib/api'
 import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2, type LucideIcon } from 'lucide-react'
 import { Children, createElement, isValidElement, memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { TOOL_ENTRANCE } from '#nebula/lib/toolMotion'
+import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
-import { CodeBlock as SharedCodeBlock } from '#nebula/components/ui/code-block'
+import { CodeBlock as SharedCodeBlock } from '#nubols/components/ui/code-block'
 import { UserMessageContent, UserMessageEditor } from './UserMessageContent'
 import { Split, Pencil } from 'lucide-react'
-import { openExternalLink } from '#nebula/lib/externalLink'
+import { openExternalLink } from '#nubols/lib/externalLink'
 
 interface MessageBubbleProps {
   chatName?: string
@@ -384,7 +384,7 @@ function Block({ block, streaming = false }: { block: ContentBlock; streaming?: 
 
 /**
  * A background terminal or a subagent finished. It is a hook like any other:
- * the hook header with its headline, then in gray what Nebula told the agent.
+ * the hook header with its headline, then in gray what Nubols told the agent.
  * The agent's reply follows as a normal message.
  */
 function NoticeRow({ notice, event }: { notice: Extract<ContentBlock, { type: 'notice' }>; event?: string }) {

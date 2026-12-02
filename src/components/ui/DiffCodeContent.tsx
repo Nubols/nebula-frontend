@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { LanguageDescription, type LanguageSupport } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { cn } from '#nebula/lib/utils'
-import { codeForeground, codeTypography, editorSyntaxStyles } from '#nebula/lib/syntaxTheme'
-import { highlightDiffSyntax } from '#nebula/lib/diffSyntax'
-import { useThemePreference } from '#nebula/theme/theme'
-import type { DiffLine } from '#nebula/lib/toolPresentation'
+import { cn } from '#nubols/lib/utils'
+import { codeForeground, codeTypography, editorSyntaxStyles } from '#nubols/lib/syntaxTheme'
+import { highlightDiffSyntax } from '#nubols/lib/diffSyntax'
+import { useThemePreference } from '#nubols/theme/theme'
+import type { DiffLine } from '#nubols/lib/toolPresentation'
 
 export function DiffCodeContent({ lines, path, className, style }: { lines: DiffLine[]; path: string; className?: string; style?: CSSProperties }) {
   const { resolvedTheme } = useThemePreference()

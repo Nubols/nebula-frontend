@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 
 /*
  * The building blocks of every settings page: a plain title, sections, and

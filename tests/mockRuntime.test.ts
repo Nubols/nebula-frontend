@@ -30,7 +30,7 @@ test('mock runtime exposes a populated preview session', async () => {
   expect(await transport.request(`/chat/${encodedChat}/session`).then(response => response.json())).toMatchObject({
     chat: mockRuntimePreviewChat,
     agent: 'Frontend',
-    cwd: '/workspace/nebula-frontend',
+    cwd: '/workspace/nubols-frontend',
   })
   expect(await transport.request(`/chat/${encodedChat}`).then(response => response.json())).toMatchObject({
     messages: [

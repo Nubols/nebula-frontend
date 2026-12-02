@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { FileDiff, Folder, List, PanelLeft, Terminal } from 'lucide-react'
-import { cn } from '#nebula/lib/utils'
-import { desktopSidebarExpandButtonClassName, IconButton, mobileSidebarToggleButtonClassName } from '#nebula/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
-import { useBorderPreference } from '#nebula/theme/theme'
+import { cn } from '#nubols/lib/utils'
+import { desktopSidebarExpandButtonClassName, IconButton, mobileSidebarToggleButtonClassName } from '#nubols/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
+import { useBorderPreference } from '#nubols/theme/theme'
 
 export type WorkbenchView = 'system-prompt' | 'terminal' | 'review' | 'files'
 
@@ -22,7 +22,7 @@ const workbenchItems: Array<{
 const MIN_WIDTH = 240
 const MAX_VIEWPORT_FRACTION = 0.7
 const DEFAULT_WIDTH = 420
-const WIDTH_KEY = 'nebula.workbench.width'
+const WIDTH_KEY = 'nubols.workbench.width'
 const MOBILE_QUERY = '(max-width: 879px)'
 
 function isMobile() {

@@ -2,8 +2,8 @@ import { Shield, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { capabilityMetadata, type CapabilityKind } from './capability-metadata'
 import { ModelCompanyIcon, ModelSourceIcon } from './model-icon'
-import { cn } from '#nebula/lib/utils'
-import type { SecurityMode } from '#nebula/lib/api'
+import { cn } from '#nubols/lib/utils'
+import type { SecurityMode } from '#nubols/lib/api'
 import { effortLabel, shortModelName } from './runtime-metadata-utils'
 
 export function ModelIdentity({

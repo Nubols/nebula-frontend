@@ -5,7 +5,7 @@ import { WorkbenchMenu } from '../src/components/workspace/WorkbenchMenu'
 import '../src/index.css'
 const noop = () => {}
 createRoot(document.getElementById('root')!).render(<div className="flex h-[80vh] w-full">
-  <Sidebar chats={[]} activeChat={null} activeView="sessions" onSelect={noop} onNew={noop} onNewInProject={noop} onDelete={async () => {}} onDeleteProject={async () => {}} onToggleHooks={async () => {}} onAgents={noop} onConnections={noop} onSearch={noop} onSettings={noop} brandLabel="Nebula" identityLabel="Test" identityInitial="T" externalNavigation={[]} overShader={false} />
+  <Sidebar chats={[]} activeChat={null} activeView="sessions" onSelect={noop} onNew={noop} onNewInProject={noop} onDelete={async () => {}} onDeleteProject={async () => {}} onToggleHooks={async () => {}} onAgents={noop} onConnections={noop} onSearch={noop} onSettings={noop} brandLabel="Nubols" identityLabel="Test" identityInitial="T" externalNavigation={[]} overShader={false} />
   <div className="flex-1" />
   <WorkbenchMenu open onOpenChange={noop} tabs={[]} activeView={null} onSelect={noop} onSelectTab={noop} onCloseTab={noop} overShader={false} />
 </div>)

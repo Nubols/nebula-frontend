@@ -28,7 +28,7 @@ function sharedExports(entry: string) {
   return new Set(source.statements.flatMap(statement =>
     ts.isExportDeclaration(statement)
     && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
-    && statement.moduleSpecifier.text.startsWith('#nebula/components/ui/')
+    && statement.moduleSpecifier.text.startsWith('#nubols/components/ui/')
     && statement.exportClause && ts.isNamedExports(statement.exportClause) && !statement.isTypeOnly
       ? statement.exportClause.elements.filter(item => !item.isTypeOnly).map(item => item.name.text)
       : [],
@@ -57,7 +57,7 @@ function knownImport(module: string, name: string, filename: string, seen = new 
   if (module === 'react') return ['Fragment', 'Suspense', 'StrictMode', 'Activity'].includes(name)
   if (module === 'lucide-react' || module.startsWith('react-icons/')) return true
   if (module === 'framer-motion' && name === 'AnimatePresence') return true
-  if (filename.startsWith(frontend) && module.startsWith('#nebula/components/ui/')) return true
+  if (filename.startsWith(frontend) && module.startsWith('#nubols/components/ui/')) return true
   if (!module.startsWith('.')) return false
 
   const target = resolve(dirname(filename), module)

@@ -29,7 +29,7 @@ bun run package:local /path/to/consumer-app
 For a coordinated release candidate, select its version explicitly:
 
 ```sh
-bun run package:local --version 0.2.0 /path/to/nebula-cloud /path/to/nebula-desktop
+bun run package:local --version 0.2.0 /path/to/nebula-cloud /path/to/nubols-desktop
 ```
 
 Package versions omit the `v` used in Git tags. An existing archive version is

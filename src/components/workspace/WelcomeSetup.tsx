@@ -102,7 +102,7 @@ export function WelcomeSetup({
         </ol>
         <DialogTitle className="mt-5 text-lg">
           {step === 0
-            ? 'Welcome to Nebula'
+            ? 'Welcome to Nubols'
             : step === 1
               ? 'Your workspace, your data'
               : step === 2

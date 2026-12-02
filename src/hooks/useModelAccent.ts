@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { companyPresentation } from '../components/ui/model-icon-presentation'
-import { iconAccent } from '#nebula/lib/iconAccent'
+import { iconAccent } from '#nubols/lib/iconAccent'
 
 /** The model's logo colour, for controls that belong to it; null until known or when the logo has none. */
 export function useModelAccent(model: string, provider?: string): string | null {

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { floatingSurfaceVariants } from './floating-variants'
 
 function Popover(props: React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Root>) {

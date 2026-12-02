@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, useCallback, useRef, useEffect } from 'react'
-import { onAppResume } from '#nebula/runtime/appResume'
-import { fetchChat, streamMessage, streamHookEvents, respondInput, reconnectStream, cancelChat, fetchQueue, enqueueMessage, removeQueuedMessage, steerQueuedMessage, type QueueItem, type ReasoningEffort, type RunInfo, type SecurityMode, type Message, type SSEEvent, type ToolDisplay } from '#nebula/lib/api'
+import { onAppResume } from '#nubols/runtime/appResume'
+import { fetchChat, streamMessage, streamHookEvents, respondInput, reconnectStream, cancelChat, fetchQueue, enqueueMessage, removeQueuedMessage, steerQueuedMessage, type QueueItem, type ReasoningEffort, type RunInfo, type SecurityMode, type Message, type SSEEvent, type ToolDisplay } from '#nubols/lib/api'
 
 // ── Content block types ───────────────────────────────────────────────────────
 
@@ -70,7 +70,7 @@ export interface ChatMessage {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-export function chatMessagesFromHistory(msgs: import("#nebula/lib/api").Message[]): ChatMessage[] {
+export function chatMessagesFromHistory(msgs: import("#nubols/lib/api").Message[]): ChatMessage[] {
   // Merge standalone {role:"thinking"} entries into the following assistant message.
   const merged: typeof msgs = []
   for (let i = 0; i < msgs.length; i++) {
@@ -120,7 +120,7 @@ export function chatMessagesFromHistory(msgs: import("#nebula/lib/api").Message[
 }
 
 /** Refresh durable metadata without remounting rows already shown by a live stream. */
-export function reconcileChatHistory(previous: ChatMessage[], history: import('#nebula/lib/api').Message[], liveAssistantId?: string | null): ChatMessage[] {
+export function reconcileChatHistory(previous: ChatMessage[], history: import('#nubols/lib/api').Message[], liveAssistantId?: string | null): ChatMessage[] {
   const saved = chatMessagesFromHistory(history)
   const used = new Set<string>()
   const live = previous.find(message => message.id === liveAssistantId)

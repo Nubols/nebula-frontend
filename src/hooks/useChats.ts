@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { onAppResume } from '#nebula/runtime/appResume'
+import { onAppResume } from '#nubols/runtime/appResume'
 import {
   fetchChats,
   deleteChat,
   setChatHooksPaused,
   streamRunStatus,
   type ChatSession,
-} from '#nebula/lib/api'
+} from '#nubols/lib/api'
 
 export function useChats() {
   const [chats, setChats] = useState<ChatSession[]>([])

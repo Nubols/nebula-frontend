@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
-import type { ResolvedTheme } from '#nebula/theme/theme'
+import type { ResolvedTheme } from '#nubols/theme/theme'
 
 // Prism colors and code typography without the editor (CodeMirror) styles,
 // so pages that only show code stay small.

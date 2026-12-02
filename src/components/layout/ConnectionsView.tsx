@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { CheckCircle2, Globe2, Plus, Save, Terminal, Trash2, X } from 'lucide-react'
-import { ContextSelect } from '#nebula/components/ui/context-select'
-import { Button, IconButton } from '#nebula/components/ui/button'
-import { ContentContainer, PageHeader } from '#nebula/components/ui/layout'
-import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentIdentity, DocumentSection, DocumentSettingsGroupTitle, DocumentSettingsRow } from '#nebula/components/ui/document-editor'
-import { Tabs, TabsList, TabsTrigger } from '#nebula/components/ui/tabs'
+import { ContextSelect } from '#nubols/components/ui/context-select'
+import { Button, IconButton } from '#nubols/components/ui/button'
+import { ContentContainer, PageHeader } from '#nubols/components/ui/layout'
+import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentIdentity, DocumentSection, DocumentSettingsGroupTitle, DocumentSettingsRow } from '#nubols/components/ui/document-editor'
+import { Tabs, TabsList, TabsTrigger } from '#nubols/components/ui/tabs'
 import { capabilityKinds, capabilityMetadata, type CapabilityKind } from '../ui/capability-metadata'
 import { MetadataChip } from '../ui/metadata-chip'
 import { Checkbox } from '../ui/form'
 import {
   deleteCapability, fetchConfigurationEntry, fetchConfigurationDocument, fetchCapabilities, saveFileCapability, saveHook, saveMcp,
   type CapabilityCatalog, type CapabilityFileInfo, type HookInfo, type McpInfo,
-} from '#nebula/lib/api'
-import { cn } from '#nebula/lib/utils'
+} from '#nubols/lib/api'
+import { cn } from '#nubols/lib/utils'
 
 interface Props { mcps: McpInfo[]; onRefresh: () => Promise<void> }
 type Tab = CapabilityKind
@@ -278,11 +278,11 @@ export function ConnectionsView({ mcps, onRefresh }: Props) {
         {(tab === 'mcps' || tab === 'hooks') && <DocumentAdvanced>
           <DocumentSettingsGroupTitle>{tab === 'mcps' ? 'Connection' : 'Trigger'}</DocumentSettingsGroupTitle>
           {tab === 'mcps' && <>
-            <DocumentSettingsRow title="Transport" description="How Nebula connects to this MCP server.">
+            <DocumentSettingsRow title="Transport" description="How Nubols connects to this MCP server.">
               <ContextSelect appearance="row" value={transport} onChange={setTransport} ariaLabel="MCP transport" options={[{ value: 'http', label: 'HTTP', icon: <Globe2 size={14} /> }, { value: 'stdio', label: 'Local process', icon: <Terminal size={14} /> }]} contentWidth="w-52" side="bottom" />
             </DocumentSettingsRow>
             <DocumentSettingsRow title={transport === 'http' ? 'Server URL' : 'Launch command'} description={transport === 'http' ? 'The MCP endpoint used for requests.' : 'The local process and arguments to start.'} className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]">
-              <input value={detail} onChange={e => setDetail(e.target.value)} className={cn(inputClass, 'font-mono')} placeholder={transport === 'http' ? 'https://example.com/mcp' : 'python3 .nebula/servers/example.py'} />
+              <input value={detail} onChange={e => setDetail(e.target.value)} className={cn(inputClass, 'font-mono')} placeholder={transport === 'http' ? 'https://example.com/mcp' : 'python3 .nubols/servers/example.py'} />
             </DocumentSettingsRow>
             <DocumentSettingsRow title={transport === 'http' ? 'HTTP headers' : 'Environment variables'} description="Optional JSON object passed to the connection." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]">
               <textarea value={transport === 'http' ? headersJson : envJson} onChange={e => transport === 'http' ? setHeadersJson(e.target.value) : setEnvJson(e.target.value)} className={cn(inputClass, 'min-h-20 resize-none font-mono leading-5')} placeholder={transport === 'http' ? '{\n  "Authorization": "Bearer $TOKEN"\n}' : '{\n  "API_TOKEN": "$API_TOKEN"\n}'} />
@@ -293,7 +293,7 @@ export function ConnectionsView({ mcps, onRefresh }: Props) {
           </>}
           {tab === 'hooks' && <>
             <DocumentSettingsRow title="Event" description="The event source that starts this hook."><ContextSelect appearance="row" value={event} onChange={setEvent} ariaLabel="Hook event" options={[{ value: 'webhook', label: 'Webhook' }, { value: 'cron', label: 'Cron' }, { value: 'telegram', label: 'Telegram' }, { value: 'file', label: 'File' }]} side="bottom" /></DocumentSettingsRow>
-            {(event === 'webhook' || event === 'file') && <DocumentSettingsRow title="Path" description={event === 'webhook' ? 'The incoming webhook route.' : 'The file path to watch.'} className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} placeholder={event === 'webhook' ? '/webhook/github' : '/tmp/nebula-trigger'} /></DocumentSettingsRow>}
+            {(event === 'webhook' || event === 'file') && <DocumentSettingsRow title="Path" description={event === 'webhook' ? 'The incoming webhook route.' : 'The file path to watch.'} className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} placeholder={event === 'webhook' ? '/webhook/github' : '/tmp/nubols-trigger'} /></DocumentSettingsRow>}
             {event === 'webhook' && <DocumentSettingsRow title="HMAC secret" description="Secret or environment reference used to verify requests." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={secret} onChange={e => setSecret(e.target.value)} className={inputClass} placeholder="$GITHUB_WEBHOOK_SECRET" /></DocumentSettingsRow>}
             {event === 'cron' && <><DocumentSettingsRow title="Interval" description="How often this hook runs."><input value={every} onChange={e => setEvery(e.target.value)} className={inputClass} placeholder="30m" /></DocumentSettingsRow><DocumentSettingsRow title="Time of day" description="Optional daily execution time."><input value={at} onChange={e => setAt(e.target.value)} className={inputClass} placeholder="09:00" /></DocumentSettingsRow></>}
             {event === 'telegram' && <DocumentSettingsRow title="Telegram token" description="Bot token or environment reference." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={telegramToken} onChange={e => setTelegramToken(e.target.value)} className={inputClass} placeholder="$TELEGRAM_BOT_TOKEN" /></DocumentSettingsRow>}

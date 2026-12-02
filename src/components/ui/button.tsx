@@ -1,9 +1,9 @@
 import { Slot } from '@radix-ui/react-slot'
 import { type VariantProps } from 'class-variance-authority'
 import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 
-import { buttonVariants } from '#nebula/lib/buttonVariants'
+import { buttonVariants } from '#nubols/lib/buttonVariants'
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,

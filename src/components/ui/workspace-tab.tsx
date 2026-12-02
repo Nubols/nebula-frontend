@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
-import { TabsTrigger } from '#nebula/components/ui/tabs'
-import { cn } from '#nebula/lib/utils'
+import { TabsTrigger } from '#nubols/components/ui/tabs'
+import { cn } from '#nubols/lib/utils'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
 
 export function WorkspaceTab({

@@ -1,7 +1,7 @@
 import { createContext, forwardRef, useContext, useId, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Check } from 'lucide-react'
 import type { VariantProps } from 'class-variance-authority'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { checkboxIndicatorVariants, checkboxLabelVariants, fieldControlVariants, formMessageVariants } from './form-variants'
 
 interface FieldContextValue {

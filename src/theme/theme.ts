@@ -4,10 +4,10 @@ export type ThemePreference = 'dark' | 'light' | 'system'
 export type ResolvedTheme = Exclude<ThemePreference, 'system'>
 export type BorderPreference = 'on' | 'off'
 
-export const THEME_STORAGE_KEY = 'nebula-color-mode'
-export const BORDER_STORAGE_KEY = 'nebula-borders'
-const THEME_CHANGE_EVENT = 'nebula-theme-change'
-const BORDER_CHANGE_EVENT = 'nebula-border-change'
+export const THEME_STORAGE_KEY = 'nubols-color-mode'
+export const BORDER_STORAGE_KEY = 'nubols-borders'
+const THEME_CHANGE_EVENT = 'nubols-theme-change'
+const BORDER_CHANGE_EVENT = 'nubols-border-change'
 const SYSTEM_THEME_QUERY = '(prefers-color-scheme: dark)'
 const BROWSER_CHROME_COLORS: Record<ResolvedTheme, string> = {
   dark: '#080808',

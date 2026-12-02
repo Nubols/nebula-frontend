@@ -12,7 +12,7 @@ export function rawUiInspector(sources) {
   const roots = sources.map(({ name, path, exclude = [] }) => ({ name, path: normalize(resolve(path)), exclude }))
 
   return {
-    name: 'nebula-raw-ui-inspector',
+    name: 'nubols-raw-ui-inspector',
     apply: 'serve',
     enforce: 'pre',
     configureServer(server) {

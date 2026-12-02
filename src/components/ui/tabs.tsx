@@ -1,7 +1,7 @@
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 'react'
 import type { VariantProps } from 'class-variance-authority'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 import { tabsListVariants, tabsTriggerVariants } from './tabs-variants'
 
 export function Tabs(props: ComponentPropsWithoutRef<typeof TabsPrimitive.Root>) {
@@ -16,7 +16,7 @@ export const TabsList = forwardRef<ComponentRef<typeof TabsPrimitive.List>, Tabs
   { className, variant, size, ...props },
   ref,
 ) {
-  return <TabsPrimitive.List ref={ref} className={cn('nebula-tabs-list', tabsListVariants({ variant, size }), className)} {...props} />
+  return <TabsPrimitive.List ref={ref} className={cn('nubols-tabs-list', tabsListVariants({ variant, size }), className)} {...props} />
 })
 
 export const TabsTrigger = forwardRef<

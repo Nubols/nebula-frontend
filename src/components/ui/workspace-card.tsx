@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Surface, type SurfaceProps } from './surface'
-import { cn } from '#nebula/lib/utils'
+import { cn } from '#nubols/lib/utils'
 
 export type WorkspaceCardProps = Omit<SurfaceProps, 'title'> & {
   icon?: ReactNode

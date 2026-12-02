@@ -1,4 +1,4 @@
-import type { PlanWindow } from '#nebula/lib/api'
+import type { PlanWindow } from '#nubols/lib/api'
 
 /** Subscription providers whose plans have usage windows, in menu order. */
 export const PLAN_PROVIDERS: Array<{ id: string; name: string }> = [
