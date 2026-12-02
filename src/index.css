@@ -1401,11 +1401,14 @@ html[data-theme='light'] .nubols-static-image {
   }
 }
 
-/* Subagent tree: each level is a 14px column with its line 6px in. The
-   elbow curves from the parent's line into the row; lines reach 2px past the
-   row so the gap between rows does not break them. */
+/* Subagent tree: each level is a 14px column with its line 6px in. A last
+   child curves into its row; other children branch off a straight line that
+   runs on to the next sibling. Each line reaches 2px up across the gap
+   between rows and stops at its own row's bottom, so no two lines overlap
+   (overlapping translucent lines would show as darker spots). */
 .tree-connector-elbow,
-.tree-connector-continue,
+.tree-connector-through,
+.tree-connector-branch,
 .tree-connector-guide {
   position: absolute;
   left: 6px;
@@ -1420,22 +1423,27 @@ html[data-theme='light'] .nubols-static-image {
   border-bottom-width: 1px;
   border-bottom-left-radius: 6px;
 }
-.tree-connector-continue,
+.tree-connector-through,
 .tree-connector-guide {
-  bottom: -2px;
+  top: -2px;
+  bottom: 0;
   border-left-width: 1px;
 }
-.tree-connector-continue { top: 50%; }
-.tree-connector-guide { top: -2px; }
+.tree-connector-branch {
+  top: calc(50% - 1px);
+  left: 7px;
+  width: 6px;
+  border-top-width: 1px;
+}
 
 /* A streamed word fading in. Its delay is negative (its age), so a re-render
    resumes the fade where it was instead of restarting it. */
 .stream-word {
-  animation: stream-word-in 420ms cubic-bezier(0.2, 0, 0, 1) both;
+  animation: stream-word-in 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 @keyframes stream-word-in {
-  from { opacity: 0; filter: blur(1.5px); }
-  to { opacity: 1; filter: blur(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stream-word { animation: none; }

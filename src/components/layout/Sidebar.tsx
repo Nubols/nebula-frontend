@@ -712,10 +712,11 @@ function TreeConnector({ depth, last, guides }: { depth: number; last: boolean; 
         const own = level === depth - 1
         return (
           <span key={level} className="tree-connector relative w-3.5 shrink-0">
-            {own ? <>
-              <span className="tree-connector-elbow" />
-              {!last && <span className="tree-connector-continue" />}
-            </> : guides[level] && <span className="tree-connector-guide" />}
+            {own
+              ? last
+                ? <span className="tree-connector-elbow" />
+                : <><span className="tree-connector-through" /><span className="tree-connector-branch" /></>
+              : guides[level] && <span className="tree-connector-guide" />}
           </span>
         )
       })}

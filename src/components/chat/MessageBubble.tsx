@@ -8,10 +8,10 @@ import { TurnChangeSummary } from '#nubols/components/chat/TurnChangeSummary'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
 import type { WorkspaceChange } from '#nubols/lib/api'
 import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2, type LucideIcon } from 'lucide-react'
-import { Children, createElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Children, createElement, isValidElement, memo, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
-import { advanceReveal, rehypeWordFade, WORD_FADE_MS, wordEnds } from '#nubols/lib/streamReveal'
+import { CHUNK_SPREAD_MS, rehypeWordFade, WORD_FADE_MS } from '#nubols/lib/streamReveal'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -79,7 +79,7 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
                     // Streamed text fades in word by word; its container does not fade as well.
                     initial={reduceMotion || !tool ? false : { opacity: 0, filter: `blur(${TOOL_ENTRANCE.blur}px)` }}
                     animate={{ opacity: 1, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, transition: { duration: 0.14, ease: 'easeOut' } }}
+                    exit={{ opacity: 0, transition: { duration: 0.1, ease: 'easeOut' } }}
                     transition={{ duration: reduceMotion ? 0 : TOOL_ENTRANCE.duration, ease: 'easeOut' }}
                     // Text after a tool row sits on the line a next row would use and
                     // is at least a row tall, so replacing that row never shifts the chat.
@@ -551,81 +551,34 @@ const mdComponents: React.ComponentProps<typeof ReactMarkdown>['components'] = {
   ),
 }
 
-/** Markdown is re-rendered at most this often while words are revealed. */
-const REVEAL_COMMIT_MS = 32
-
 /**
- * Text that arrives while streaming is revealed word by word, each word fading
+ * Text that arrives while streaming shows as it comes, each new word fading
  * in (see streamReveal). Text that is already complete when it mounts, such
  * as history, shows at once.
  */
 function TextBlock({ content, streaming }: { content: string; streaming: boolean }) {
   const reduceMotion = useReducedMotion()
-  const [reveals] = useState(streaming)
-  const active = reveals && !reduceMotion
-  // The first word shows in the same frame as the block, so the block never
-  // renders empty (an empty block would briefly shrink the chat).
-  const [view, setView] = useState(() => ({ length: active ? (wordEnds(content)[0] ?? content.length) : content.length, now: performance.now() }))
-  const latest = useRef(content)
-  // A tool row this text replaces fades out in ~140 ms; the first words wait for it.
-  const [notBefore] = useState(() => performance.now() + 150)
-  const progress = useRef(active && content.trim() ? 1 : 0)
-  const shown = useRef(view.length)
-  // When each word first appeared; mutated by the fade plugin, never replaced.
+  const [fades] = useState(streaming)
+  const active = fades && !reduceMotion
+  // When each word starts fading; filled in by the fade plugin as words arrive.
   const [seen] = useState<number[]>(() => [])
-  const frame = useRef<number | null>(null)
-  const settle = useRef<number | null>(null)
-  const lastTick = useRef<number | null>(null)
-  const lastCommit = useRef(0)
-
+  // One more render once the last fade ends, so finished words are plain text.
+  const [settled, settle] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
-    latest.current = content
-    if (!active || frame.current !== null) return
-    if (shown.current >= latest.current.length) return
-    if (settle.current !== null) { window.clearTimeout(settle.current); settle.current = null }
-    const tick = (time: number) => {
-      const elapsed = lastTick.current === null ? 16 : Math.min(64, time - lastTick.current)
-      lastTick.current = time
-      const text = latest.current
-      const next = advanceReveal(text, progress.current, elapsed)
-      progress.current = next.progress
-      const caughtUp = next.length >= text.length
-      if (next.length !== shown.current && (caughtUp || time - lastCommit.current >= REVEAL_COMMIT_MS)) {
-        shown.current = next.length
-        lastCommit.current = time
-        setView({ length: next.length, now: time })
-      }
-      if (caughtUp && shown.current >= text.length) {
-        frame.current = null
-        lastTick.current = null
-        // Once the last fade ends, render plain text so a later re-render cannot replay a fade.
-        settle.current = window.setTimeout(() => {
-          settle.current = null
-          setView({ length: shown.current, now: performance.now() + WORD_FADE_MS })
-        }, WORD_FADE_MS + 40)
-        return
-      }
-      frame.current = window.requestAnimationFrame(tick)
-    }
-    frame.current = window.requestAnimationFrame(tick)
+    if (!active) return
+    const timer = window.setTimeout(settle, WORD_FADE_MS + CHUNK_SPREAD_MS + 50)
+    return () => window.clearTimeout(timer)
   }, [active, content])
-
-  useEffect(() => () => {
-    if (frame.current !== null) window.cancelAnimationFrame(frame.current)
-    if (settle.current !== null) window.clearTimeout(settle.current)
-    frame.current = null
-    settle.current = null
-    lastTick.current = null
-  }, [])
-
   if (!active) return <MarkdownContent content={content} />
-  return <MarkdownContent content={content.slice(0, view.length)} fadeNow={view.now} fadeNotBefore={notBefore} seen={seen} />
+  return <MarkdownContent content={content} seen={seen} epoch={settled} />
 }
 
-const MarkdownContent = memo(function MarkdownContent({ content, fadeNow, fadeNotBefore, seen }: { content: string; fadeNow?: number; fadeNotBefore?: number; seen?: number[] }) {
+const MarkdownContent = memo(function MarkdownContent({ content, seen, epoch }: { content: string; seen?: number[]; epoch?: number }) {
+  // A new plugin per content or settle pass, so fades are recomputed each render that matters.
   const rehypePlugins = useMemo(
-    () => (seen && fadeNow !== undefined ? [rehypeWordFade({ seen, now: fadeNow, notBefore: fadeNotBefore })] : []),
-    [seen, fadeNow, fadeNotBefore],
+    () => (seen ? [rehypeWordFade({ seen })] : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [seen, content, epoch],
   )
   return (
     <div className="min-w-0 max-w-full overflow-x-hidden">

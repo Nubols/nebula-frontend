@@ -36,6 +36,8 @@ export function UsageSnapshot({ data }: Props) {
   const [showTable, setShowTable] = useState(false)
   const [hovered, setHovered] = useState<number | null>(null)
   const buckets = useMemo(() => usageBuckets(daily), [daily])
+  // Columns share the full width; fewer, wider columns get a wider gap.
+  const columnGap = buckets.length <= 16 ? 'gap-1.5' : buckets.length <= 40 ? 'gap-[3px]' : 'gap-[2px]'
   const money = (amount: number, compactValue = false) => new Intl.NumberFormat('en-US', {
     style: 'currency', currency, ...(compactValue ? { notation: 'compact' as const, maximumFractionDigits: 1 } : { maximumFractionDigits: amount < 10 ? 2 : 0 }),
   }).format(amount)
@@ -98,12 +100,12 @@ export function UsageSnapshot({ data }: Props) {
         {[1, 0.5, 0].map(fraction => <div key={fraction} aria-hidden="true" className="absolute inset-x-0 border-t border-[var(--color-border-subtle)]" style={{ bottom: `calc(${fraction} * (100% - 1.25rem))` }}>
           <span className="absolute -left-11 w-9 -translate-y-1/2 text-right text-[10px] tabular-nums text-[var(--color-text-subtle)]">{format(top * fraction, true)}</span>
         </div>)}
-        <div className="relative flex h-full items-end justify-center gap-[2px]">
+        <div className={cn('relative flex h-full items-end', columnGap)}>
           {buckets.map((bucket, index) => {
             const share = Math.min(1, value(bucket) / top)
             return <div key={bucket.key} tabIndex={0} aria-label={`${bucket.label}: ${format(value(bucket))}`}
               onPointerEnter={() => setHovered(index)} onFocus={() => setHovered(index)} onBlur={() => setHovered(null)}
-              className="group/usage relative flex h-full max-w-6 flex-1 cursor-default items-end justify-center outline-none">
+              className="group/usage relative flex h-full min-w-0 flex-1 cursor-default items-end justify-center outline-none">
               <div aria-hidden="true" className={cn('usage-column-track absolute inset-x-0 bottom-0 top-0 rounded-t-[4px] transition-colors', hovered === index && 'usage-column-track-active')} />
               {value(bucket) > 0 && <div aria-hidden="true" className={cn('usage-column relative w-full rounded-t-[4px] transition-[height,opacity] duration-300', hovered !== null && hovered !== index && 'opacity-55')}
                 style={{ height: `max(2px, ${share * 100}%)` }} />}
@@ -120,8 +122,8 @@ export function UsageSnapshot({ data }: Props) {
           <div className="text-[var(--color-text-muted)]">{focus.requests.toLocaleString()} requests</div>
         </div>}
       </div>
-      <div aria-hidden="true" className="ml-11 mt-1.5 flex justify-center gap-[2px]">
-        {buckets.map((bucket, index) => <div key={bucket.key} className="relative h-3.5 max-w-6 flex-1">
+      <div aria-hidden="true" className={cn('ml-11 mt-1.5 flex', columnGap)}>
+        {buckets.map((bucket, index) => <div key={bucket.key} className="relative h-3.5 min-w-0 flex-1">
           {shownTick(index) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-[var(--color-text-subtle)]">{bucket.tick}</span>}
         </div>)}
       </div>
