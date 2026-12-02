@@ -23,7 +23,7 @@ import { SettingsShell, type SettingsSection } from '#nebula/components/workspac
 import { useChats } from '#nebula/hooks/useChats'
 import { useChat, type ChatMessage } from '#nebula/hooks/useChat'
 import { fetchChat, forkChat } from '#nebula/lib/api'
-import { configureRuntimeTransport, fetchAgents, fetchMcps, fetchModels, fetchSession, setSessionAgent, setSessionCwd, setSessionModel, setSessionReasoningEffort, setSessionSecurityMode, type AgentInfo, type McpInfo, type ModelInfo, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nebula/lib/api'
+import { configureRuntimeTransport, fetchAgents, saveRuntimeDefaults, fetchMcps, fetchModels, fetchSession, setSessionAgent, setSessionCwd, setSessionModel, setSessionReasoningEffort, setSessionSecurityMode, type AgentInfo, type McpInfo, type ModelInfo, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nebula/lib/api'
 import type { ReviewChangeSelectionRequest } from '#nebula/lib/turnWorkspaceChanges'
 import { workspaceRefreshRevision } from '#nebula/lib/reviewTurns'
 import { createHttpRuntimeTransport, type RuntimeTransport } from '#nebula/runtime/transport'
@@ -171,8 +171,10 @@ export default function WorkspaceApp({
   )
   configureRuntimeTransport(activeTransport)
   const preferences = profileStorage ?? getRuntimeHostServices().preferences
+  // The default model and effort live in the runtime (shared with /config and
+  // the Default agent); this device keeps only its name and workspace.
   const [profile, setProfile] = useState<LocalProfile>(() => {
-    try { return readLocalProfile(preferences) } catch { return { ...EMPTY_PROFILE } }
+    try { return { ...readLocalProfile(preferences), defaultModel: '', defaultEffort: null } } catch { return { ...EMPTY_PROFILE } }
   })
   const [welcomeOpen, setWelcomeOpen] = useState(() => enableWelcome && !profile.welcomeComplete)
 
@@ -243,6 +245,13 @@ export default function WorkspaceApp({
         ? { ...agent, model: catalog.default_model }
         : agent))
     } catch { /* keep the last known catalog */ }
+  }, [])
+
+  // While the workspace is shown its panes scroll, never the page (see index.css).
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.runtimeWorkspace = ''
+    return () => { delete root.dataset.runtimeWorkspace }
   }, [])
 
   useEffect(() => {
@@ -523,16 +532,28 @@ export default function WorkspaceApp({
   }, [connectedProviders, handleConfigureProvider, handleShowSettings, identityMenuItems])
 
   const updateProfile = useCallback((next: LocalProfile) => {
-    saveLocalProfile(preferences, next)
-    setProfile(next)
-    if (!activeChat) {
-      setPendingCwd(next.workspace)
-      setModelOverride(next.defaultModel || null)
-      setModel(next.defaultModel || inheritedModel(agents, selectedAgent))
-      setReasoningEffortOverride(next.defaultEffort)
-      setReasoningEffort(next.defaultEffort ?? inheritedEffort(agents, selectedAgent))
-    }
-  }, [activeChat, agents, selectedAgent, preferences])
+    const local = { ...next, defaultModel: '', defaultEffort: null }
+    saveLocalProfile(preferences, local)
+    setProfile(local)
+    if (!activeChat) setPendingCwd(next.workspace)
+    // A chosen default model or effort becomes the runtime's global default.
+    const changes: { model?: string; reasoning_effort?: ReasoningEffort } = {}
+    if (next.defaultModel) changes.model = next.defaultModel
+    if (next.defaultEffort) changes.reasoning_effort = next.defaultEffort
+    if (!changes.model && !changes.reasoning_effort) return
+    void saveRuntimeDefaults(changes)
+      .then(() => fetchAgents())
+      .then(nextAgents => {
+        setAgents(nextAgents)
+        if (!activeChat) {
+          setModelOverride(null)
+          setModel(inheritedModel(nextAgents, selectedAgent))
+          setReasoningEffortOverride(null)
+          setReasoningEffort(inheritedEffort(nextAgents, selectedAgent))
+        }
+      })
+      .catch(() => { /* the settings page keeps the choice; the runtime keeps its default */ })
+  }, [activeChat, selectedAgent, preferences])
 
   const settingsSections: SettingsSection[] = [
     { id: 'general', label: 'General', group: 'Runtime', icon: <Settings2 size={15} /> },

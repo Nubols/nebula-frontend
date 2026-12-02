@@ -6,7 +6,7 @@ import { DiffCodeContent } from '../ui/DiffCodeContent'
 import { Switch } from '#nebula/components/ui/switch'
 import { capabilityMetadata } from '../ui/capability-metadata'
 import { type ToolCallBlock as ToolCallBlockType } from '#nebula/hooks/useChat'
-import { fetchWorkspaceChange, mutateWorkspaceChange, type WorkspaceChange } from '#nebula/lib/api'
+import { fetchCombinedChangePatch, fetchWorkspaceChange, mutateWorkspaceChange, type WorkspaceChange } from '#nebula/lib/api'
 import {
   changeFromResult,
   isRulesDeferral,
@@ -17,16 +17,11 @@ import {
   type DiffLine,
 } from '#nebula/lib/toolPresentation'
 
-function toolResultFailed(result: unknown): boolean {
-  if (!result || typeof result !== 'object') return false
-  const value = result as Record<string, unknown>
-  if (typeof value.error === 'string' && value.error.trim().length > 0) return true
-  if (typeof value.exit_code === 'number' && value.exit_code !== 0) return true
-  if (typeof value.exitCode === 'number' && value.exitCode !== 0) return true
-  return typeof value.status === 'string' && ['error', 'failed', 'failure'].includes(value.status.toLowerCase())
-}
+const toolResultFailed = toolCallFailed
 
 import { ToolPermissionContext } from '#nebula/lib/toolPermissionContext'
+import { TOOL_ENTRANCE } from '#nebula/lib/toolMotion'
+import { editsByFile, singleTarget, splitLiveGroup, toolCallFailed, toolGroupSummary, type ToolGroupKind } from '#nebula/lib/toolGroups'
 
 export const ToolCallCard = memo(function ToolCallCard({ toolCall }: { toolCall: ToolCallBlockType }) {
   const permissionTool = useContext(ToolPermissionContext)
@@ -211,7 +206,7 @@ export const ToolCallCard = memo(function ToolCallCard({ toolCall }: { toolCall:
               ? 'text-[var(--color-status-danger)] transition-colors group-hover/tool:text-[var(--color-status-danger-strong)]'
               : 'text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]',
         )}>
-          {activity}
+          <ActivityText text={activity} />
         </span>
         {open
           ? <ChevronDown size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
@@ -414,3 +409,210 @@ function formatResult(result: Record<string, unknown>): string {
   if ('error' in result && typeof result.error === 'string') return result.error
   return JSON.stringify(result, null, 2)
 }
+
+/**
+ * Consecutive explore or edit calls folded into one row ("Explored 6 files ·
+ * 5 searches"). Opening it lists each call as its own row, indented.
+ */
+/**
+ * A changed label fades in from a dim copy instead of jumping, so "Reading
+ * file" becomes "Read file", or a live row moves to its next action, smoothly.
+ */
+function ActivityText({ text }: { text: string }) {
+  return (
+    <motion.span key={text} initial={{ opacity: 0.35 }} animate={{ opacity: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
+      {text}
+    </motion.span>
+  )
+}
+
+export const ToolGroupRow = memo(function ToolGroupRow({ kind, blocks }: { kind: ToolGroupKind; blocks: ToolCallBlockType[] }) {
+  const [open, setOpen] = useState(false)
+  const files = useMemo(() => kind === 'edit' ? editsByFile(blocks) : [], [kind, blocks])
+  const lines = useEditedFileLines(files)
+  // The same call repeated reads as that call; anything else, as a summary.
+  const last = blocks[blocks.length - 1]
+  const single = singleTarget(blocks)
+  const label = single ? toolActivityDescription(last.name, last.args, 'complete') : toolGroupSummary(kind, blocks)
+  const Icon = single ? toolIconFor(last.name) : kind === 'edit' ? FilePenLine : FileSearch
+  return (
+    <div data-tool-group={kind} className="my-1 w-full min-w-0 max-w-full text-sm leading-7">
+      <button
+        type="button"
+        onClick={() => setOpen(current => !current)}
+        aria-expanded={open}
+        className="group/tool inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg py-1 text-left outline-none focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1"
+      >
+        {createElement(Icon, { size: 13, 'aria-hidden': true, className: 'shrink-0 text-[var(--color-text-subtle)]' })}
+        <span className="min-w-0 truncate text-sm text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]">
+          <ActivityText text={label} />
+        </span>
+        {open
+          ? <ChevronDown size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
+          : <ChevronRight size={13} className="shrink-0 text-[var(--color-text-subtle)] opacity-0 group-hover/tool:opacity-100 group-focus-visible/tool:opacity-100" />}
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="tool-group"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ height: { duration: 0.24, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 0.16 } }}
+            className="min-w-0 max-w-full overflow-hidden"
+          >
+            {kind === 'edit'
+              ? <EditGroupContent files={files} lines={lines} />
+              : <div className="ml-[6px] flex min-w-0 max-w-full flex-col border-l border-[var(--color-border-subtle)] pl-4">
+                  {blocks.map((block, index) => (
+                    <div key={block.id ?? index} className="min-w-0 max-w-full">
+                      <ToolCallCard toolCall={block} />
+                    </div>
+                  ))}
+                </div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+})
+
+function editLines(block: ToolCallBlockType): DiffLine[] {
+  const change = changeFromResult(block.result)
+  return change?.patch ? parseUnifiedDiff(change.patch) : legacyEditDiff(block.args)
+}
+
+type EditedFile = { path: string; blocks: ToolCallBlockType[] }
+
+/**
+ * Each file's edits in a group as one diff: the runtime's net patch from
+ * before the first edit to after the last, with three lines of context.
+ * Fetched as soon as the group appears, so opening it never changes size
+ * mid-animation. Older runtimes, or edits without a recorded change, show
+ * each edit's own hunks one after another.
+ */
+function useEditedFileLines(files: EditedFile[]): Map<string, DiffLine[]> {
+  const [combined, setCombined] = useState<Map<string, DiffLine[]>>(() => new Map())
+  const requests = files.map(file => {
+    const changes = file.blocks.map(block => changeFromResult(block.result))
+    const complete = changes.every(Boolean)
+    return { path: file.path, from: complete ? changes[0]!.id : '', to: complete ? changes.at(-1)!.id : '' }
+  })
+  const requestKey = requests.map(request => `${request.path}:${request.from}:${request.to}`).join('|')
+  useEffect(() => {
+    let active = true
+    for (const request of requestKey.split('|').map(part => part.split(':'))) {
+      const [path, from, to] = request
+      if (!from || !to) continue
+      fetchCombinedChangePatch(from, to)
+        .then(patch => { if (active) setCombined(current => new Map(current).set(path, parseUnifiedDiff(patch))) })
+        .catch(() => { /* keep the per-edit hunks */ })
+    }
+    return () => { active = false }
+  }, [requestKey])
+  return useMemo(() => new Map(files.map(file => [file.path, combined.get(file.path)
+    ?? file.blocks.flatMap((block, index) => [...(index > 0 ? [{ kind: 'meta' as const, text: '…' }] : []), ...editLines(block)])])),
+  [files, combined])
+}
+
+function EditedFileDiff({ path, lines }: { path: string; lines: DiffLine[] }) {
+  const added = lines.filter(line => line.kind === 'add').length
+  const removed = lines.filter(line => line.kind === 'remove').length
+  return (
+    <div data-edited-file className="min-w-0 max-w-full overflow-hidden rounded-xl bg-[var(--color-surface-panel)]">
+      <div className="flex min-h-9 items-center justify-between gap-3 px-3 py-1">
+        <span className="min-w-0 truncate font-mono text-[11px] leading-6 text-white/40 select-none">{path}</span>
+        <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs">
+          <span className="text-[var(--color-status-success)]">+{added}</span>
+          <span className="text-[var(--color-status-danger)]">−{removed}</span>
+        </span>
+      </div>
+      <div className="model-selector-scrollbar max-h-[24rem] min-w-0 max-w-full overflow-auto">
+        <DiffCodeContent lines={lines} path={path} style={{ fontSize: '11px' }} />
+      </div>
+    </div>
+  )
+}
+
+/** "Edited selector.cc" inside a multi-file group; opening it shows that file's diff. */
+function EditedFileRow({ path, lines }: { path: string; lines: DiffLine[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="my-1 w-full min-w-0 max-w-full text-sm leading-7">
+      <button
+        type="button"
+        onClick={() => setOpen(current => !current)}
+        aria-expanded={open}
+        className="group/tool inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg py-1 text-left outline-none focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1"
+      >
+        <FilePenLine size={13} aria-hidden="true" className="shrink-0 text-[var(--color-text-subtle)]" />
+        <span className="min-w-0 truncate text-sm text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]">
+          Edited {path.split('/').filter(Boolean).pop() ?? path}
+        </span>
+        {open
+          ? <ChevronDown size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
+          : <ChevronRight size={13} className="shrink-0 text-[var(--color-text-subtle)] opacity-0 group-hover/tool:opacity-100 group-focus-visible/tool:opacity-100" />}
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="edited-file"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ height: { duration: 0.24, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 0.16 } }}
+            className="min-w-0 max-w-full overflow-hidden"
+          >
+            <div className="mt-1"><EditedFileDiff path={path} lines={lines} /></div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
+
+/** One file: its diff. Several: a row per file, each opening its own diff. */
+function EditGroupContent({ files, lines }: { files: EditedFile[]; lines: Map<string, DiffLine[]> }) {
+  if (files.length === 1)
+    return <div className="mt-1"><EditedFileDiff path={files[0].path} lines={lines.get(files[0].path) ?? []} /></div>
+  return (
+    <div className="ml-[6px] flex min-w-0 max-w-full flex-col border-l border-[var(--color-border-subtle)] pl-4">
+      {files.map(file => (
+        <div key={file.path} className="min-w-0 max-w-full">
+          <EditedFileRow path={file.path} lines={lines.get(file.path) ?? []} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * A run the agent is still working through: a summary of its earlier calls,
+ * and under it one row for the current call. Rows keep their places as calls
+ * arrive and only their labels change; the current row fades in and out.
+ */
+export const LiveToolGroup = memo(function LiveToolGroup({ kind, blocks }: { kind: ToolGroupKind; blocks: ToolCallBlockType[] }) {
+  const { earlier, current } = splitLiveGroup(blocks)
+  const first = earlier.length === 0
+    ? <ToolCallCard toolCall={current} />
+    : singleTarget(earlier) ? <ToolCallCard toolCall={earlier[earlier.length - 1]} /> : <ToolGroupRow kind={kind} blocks={earlier} />
+  return (
+    <div data-live-tool-group={kind} className="flex w-full min-w-0 max-w-full flex-col">
+      <div className="min-w-0 max-w-full">{first}</div>
+      <AnimatePresence initial={false}>
+        {earlier.length > 0 && (
+          <motion.div
+            key="current"
+            initial={{ opacity: 0, filter: `blur(${TOOL_ENTRANCE.blur}px)` }}
+            animate={{ opacity: 1, filter: 'blur(0px)' }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: TOOL_ENTRANCE.duration, ease: 'easeOut' }}
+            className="min-w-0 max-w-full"
+          >
+            <ToolCallCard toolCall={current} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+})

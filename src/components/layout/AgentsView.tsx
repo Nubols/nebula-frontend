@@ -12,8 +12,8 @@ import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentIdentity, Docum
 import { SecurityModeSelect } from '#nebula/components/ui/security-mode-select'
 import { WorkspaceCard } from '#nebula/components/ui/workspace-card'
 import { capabilityMetadata, type CapabilityKind } from '../ui/capability-metadata'
-import { ModelIdentity, ModelOption, SecurityModeIcon } from '../ui/runtime-metadata'
-import { effortLabel, filterModels, MODEL_SEARCH_THRESHOLD, modelDisplayName, modelForSlug, shortModelName } from '../ui/runtime-metadata-utils'
+import { InlineCapabilityCount, ModelIdentity, ModelOption, SecurityModeIcon } from '../ui/runtime-metadata'
+import { effortLabel, filterModels, MODEL_SEARCH_THRESHOLD, modelDisplayName, modelForSlug, securityModeLabel, shortModelName } from '../ui/runtime-metadata-utils'
 import { ModelSearchEmpty, ModelSearchField } from '../ui/model-select'
 import { Checkbox } from '../ui/form'
 import { ChatPanel } from '#nebula/components/layout/ChatPanel'
@@ -695,29 +695,6 @@ function AgentRuntimeSelect({ model, effort, defaultModel, models, effortOptions
   )
 }
 
-
-function InlineCapabilityCount({ kind, count }: { kind: CapabilityKind | 'tools'; count: number }) {
-  const metadata = capabilityMetadata[kind]
-  const Icon = metadata.icon
-  const label = `${count} ${count === 1 ? metadata.singular : metadata.plural}`
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span aria-label={label} className="inline-flex shrink-0 items-center gap-1">
-          <Icon aria-hidden="true" size={12} />
-          <span aria-hidden="true">{count}</span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-function securityModeLabel(mode: SecurityMode) {
-  if (mode === 'sandbox') return 'Sandbox'
-  if (mode === 'full') return 'Full access'
-  return 'Default'
-}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block"><span className="block text-[10px] uppercase tracking-widest font-semibold text-white/35 mb-1.5">{label}</span>{children}</label>

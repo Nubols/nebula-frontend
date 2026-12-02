@@ -236,6 +236,9 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
             previous?.role === 'assistant' &&
             previous.blocks.some(block => block.type === 'tool_call') &&
             !previous.blocks.some(block => block.type === 'text')
+          // Hooks in a row stack like tool rows instead of message gaps.
+          const hookRow = (message?: ChatMessage) => message?.role === 'event' && message.event !== 'compaction'
+          const followsHook = hookRow(msg) && hookRow(previous)
           const visibleOrder = revealOrder?.[msg.id]
           const revealReady = revealOrder !== null
 
@@ -252,7 +255,7 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
                 delay: reduceMotion || visibleOrder === undefined ? 0 : Math.min(visibleOrder, 7) * 0.075,
                 ease: [0.22, 1, 0.36, 1],
               }}
-              className={cn('min-w-0 max-w-full', followsToolOnlyAssistant && '-mt-6')}
+              className={cn('min-w-0 max-w-full', followsToolOnlyAssistant && '-mt-6', followsHook && '-mt-7')}
             >
               {startsTurn && (previous.createdAtMs ?? msg.createdAtMs) && (
                 <TurnDurationHeader

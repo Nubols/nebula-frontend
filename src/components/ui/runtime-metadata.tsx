@@ -1,4 +1,6 @@
 import { Shield, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
+import { capabilityMetadata, type CapabilityKind } from './capability-metadata'
 import { ModelCompanyIcon, ModelSourceIcon } from './model-icon'
 import { cn } from '#nebula/lib/utils'
 import type { SecurityMode } from '#nebula/lib/api'
@@ -71,4 +73,22 @@ export function SecurityModeIcon({ mode, size = 15, className }: {
     return <ShieldAlert size={size} className={cn('shrink-0 text-amber-400/75', className)} />
   }
   return <Shield size={size} className={cn('shrink-0 text-white/40', className)} />
+}
+
+/** An icon and a count, such as "3 skills", as on the agent cards. */
+export function InlineCapabilityCount({ kind, count }: { kind: CapabilityKind | 'tools'; count: number }) {
+  const metadata = capabilityMetadata[kind]
+  const Icon = metadata.icon
+  const label = `${count} ${count === 1 ? metadata.singular : metadata.plural}`
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span aria-label={label} className="inline-flex shrink-0 items-center gap-1">
+          <Icon aria-hidden="true" size={12} />
+          <span aria-hidden="true">{count}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  )
 }

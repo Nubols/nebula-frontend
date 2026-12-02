@@ -1,3 +1,4 @@
+import { onAppResume } from './appResume'
 export interface RuntimeStreamCallbacks<T> {
   onEvent: (event: T) => void
   onDone?: () => void
@@ -181,9 +182,19 @@ export function createHttpRuntimeTransport(
     }
 
     connect()
+    // A suspended app's connection may be dead without failing: start over.
+    const stopListening = onAppResume(() => {
+      if (cancelled) return
+      active?.cancel()
+      if (retryTimer !== null) clearTimeout(retryTimer)
+      retryTimer = null
+      failedAttempts = 0
+      connect()
+    })
     return {
       cancel: () => {
         cancelled = true
+        stopListening()
         active?.cancel()
         if (retryTimer !== null) clearTimeout(retryTimer)
       },

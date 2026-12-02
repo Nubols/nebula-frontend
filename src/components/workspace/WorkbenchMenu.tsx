@@ -203,7 +203,13 @@ export function WorkbenchMenu({
             opacity: overShader ? 1 : 0,
           }}
         />
-        <div className="relative z-10 h-full w-full overflow-hidden">
+        {/* The container carries the panel's background and edge: the panel
+            slides in from 14px to the right, which would otherwise uncover a
+            strip of whatever is behind it while it opens. */}
+        <div className={cn(
+          'relative z-10 h-full w-full overflow-hidden border-l bg-[var(--color-surface-sidebar)] transition-colors duration-[var(--motion-duration-fast)]',
+          bordersEnabled ? 'border-l-[var(--color-border-subtle)]' : 'border-l-transparent',
+        )}>
           <motion.aside
             id="workspace-tools-sidebar"
             aria-label="Workspace tools"
@@ -211,10 +217,9 @@ export function WorkbenchMenu({
             animate={{ x: open ? 0 : 14 }}
             transition={reduceMotion ? { duration: 0 } : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'relative flex h-full w-full flex-col overflow-hidden border-l bg-[var(--color-surface-sidebar)] text-[var(--color-text-primary)] transition-colors duration-[var(--motion-duration-fast)]',
-              bordersEnabled ? 'border-l-[var(--color-border-subtle)]' : 'border-l-transparent',
+              'relative flex h-full w-full flex-col overflow-hidden bg-[var(--color-surface-sidebar)] text-[var(--color-text-primary)] transition-colors duration-[var(--motion-duration-fast)]',
             )}
-            style={{ width: 'var(--workbench-content-width)', flexShrink: 0 }}
+            style={{ width: 'calc(var(--workbench-content-width) - 1px)', flexShrink: 0 }}
           >
           <>
               <div className="relative shrink-0 bg-[var(--color-surface-sidebar)] pt-[var(--desktop-titlebar-height,0px)]">

@@ -678,6 +678,22 @@ html, body, #root {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The workspace fills the screen and only its panes scroll. On phones a drag
+   otherwise moved the whole page, composer included, until a pane took the
+   gesture; scrolling a pane to its end must not hand the drag to the page. */
+html[data-runtime-workspace],
+html[data-runtime-workspace] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html[data-runtime-workspace] body {
+  position: fixed;
+  inset: 0;
+}
+html[data-runtime-workspace] :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto) {
+  overscroll-behavior: contain;
+}
+
 /* iOS Safari zooms the page when it focuses editable controls below 16px.
    Keep the viewport pinch-zoom accessible and make mobile controls readable
    instead of disabling zoom with a viewport hack. */
