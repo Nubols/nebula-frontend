@@ -1,0 +1,53 @@
+import { expect, test } from 'bun:test'
+import { CHUNK_SPREAD_MS, createFadeTimeline, MAX_WORD_GAP_MS, rehypeWordFade, scheduleNewWords, WORD_FADE_MS, WORD_STAGGER_MS } from '../src/lib/streamReveal'
+
+test('the first chunk starts at once, a few ms apart', () => {
+  const timeline = createFadeTimeline()
+  scheduleNewWords(timeline, 3, 1000)
+  expect(timeline.starts).toEqual([1000, 1000 + WORD_STAGGER_MS, 1000 + 2 * WORD_STAGGER_MS])
+  scheduleNewWords(timeline, 3, 1100)
+  expect(timeline.starts).toHaveLength(3)
+})
+
+test('bursts of words are spread evenly over the time between chunks', () => {
+  const timeline = createFadeTimeline()
+  scheduleNewWords(timeline, 2, 0)
+  // Two words every 70 ms: one word every 35 ms instead of pairs then pauses.
+  for (let chunk = 1; chunk <= 4; chunk++) scheduleNewWords(timeline, 2 + chunk * 2, chunk * 70)
+  const gaps = timeline.starts.slice(3).map((start, index) => start - timeline.starts[index + 2])
+  expect(gaps.every(gap => Math.abs(gap - 35) < 0.001)).toBe(true)
+})
+
+test('a large chunk sweeps in within the cap, and a pause does not slow the next words', () => {
+  const timeline = createFadeTimeline()
+  scheduleNewWords(timeline, 1, 0)
+  scheduleNewWords(timeline, 201, 400)
+  expect(timeline.starts[1]).toBe(400)
+  expect(timeline.starts[200]).toBeLessThan(400 + CHUNK_SPREAD_MS)
+  scheduleNewWords(timeline, 203, 5000)
+  expect(timeline.starts[202] - timeline.starts[201]).toBe(MAX_WORD_GAP_MS)
+})
+
+test('recent words fade from their start, code stays whole', () => {
+  const tree = { type: 'root', children: [
+    { type: 'element', tagName: 'p', children: [{ type: 'text', value: 'old new' }] },
+    { type: 'element', tagName: 'pre', children: [{ type: 'text', value: 'a b' }] },
+  ] }
+  const timeline = { starts: [0], lastArrival: 0 }
+  rehypeWordFade({ timeline, now: 100 })()(tree as never)
+  const paragraph = tree.children[0].children as { type: string; value?: string; properties?: { style: string } }[]
+  // "old" started 100 ms ago: still fading, with its age as a negative delay.
+  expect(paragraph[0].properties?.style).toBe('animation-delay:-100ms')
+  expect(paragraph[2].properties?.style).toBe('animation-delay:0ms')
+  expect(tree.children[1].children).toEqual([{ type: 'text', value: 'a b' }])
+  // A finished word next to a fading one keeps its span (at the end of its
+  // fade), so the spans' positional React keys never shift onto new words.
+  const mixed = { type: 'root', children: [{ type: 'text', value: 'old new' }] }
+  rehypeWordFade({ timeline: { starts: [0, 1000], lastArrival: 1000 }, now: 1000 })()(mixed as never)
+  const spans = (mixed.children as { tagName?: string; properties?: { style: string } }[]).filter(child => child.tagName === 'span')
+  expect(spans.map(span => span.properties?.style)).toEqual([`animation-delay:-${WORD_FADE_MS}ms`, 'animation-delay:0ms'])
+  // Once every fade is over the words are plain text again.
+  const later = { type: 'root', children: [{ type: 'text', value: 'old new' }] }
+  rehypeWordFade({ timeline, now: 100 + CHUNK_SPREAD_MS + WORD_FADE_MS })()(later as never)
+  expect(later.children).toEqual([{ type: 'text', value: 'old new' }])
+})

@@ -73,7 +73,7 @@ export function SecurityModeSelect({
             onClick={() => { onChange(option.mode); setOpen(false) }}
             className={cn(
               'flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-100',
-              selectedMode === option.mode ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]',
+              selectedMode === option.mode ? 'bg-white/[0.08]' : 'hover:bg-[var(--color-surface-menu-hover)]',
             )}
           >
             <span className="mt-0.5"><SecurityModeIcon mode={option.mode} /></span>

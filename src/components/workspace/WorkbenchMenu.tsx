@@ -208,7 +208,8 @@ export function WorkbenchMenu({
             strip of whatever is behind it while it opens. */}
         <div className={cn(
           'relative z-10 h-full w-full overflow-hidden border-l bg-[var(--color-surface-sidebar)] transition-colors duration-[var(--motion-duration-fast)]',
-          bordersEnabled ? 'border-l-[var(--color-border-subtle)]' : 'border-l-transparent',
+          // On phones the panel covers the whole screen: an edge would show as a line at the left.
+          bordersEnabled && !mobile ? 'border-l-[var(--color-border-subtle)]' : 'border-l-transparent',
         )}>
           <motion.aside
             id="workspace-tools-sidebar"

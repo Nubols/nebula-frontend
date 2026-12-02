@@ -14,12 +14,12 @@ export const floatingSurfaceVariants = cva(
 )
 
 export const menuItemVariants = cva(
-  'flex w-full cursor-pointer items-center rounded-[var(--radius-control)] px-2 py-1.5 text-left text-xs outline-none transition-colors duration-[var(--motion-duration-fast)] focus-visible:bg-[var(--color-surface-hover)] focus-visible:text-[var(--color-text-primary)] disabled:pointer-events-none disabled:opacity-40',
+  'flex w-full cursor-pointer items-center rounded-[var(--radius-control)] px-2 py-1.5 text-left text-xs outline-none transition-colors duration-[var(--motion-duration-fast)] focus-visible:bg-[var(--color-surface-menu-hover)] focus-visible:text-[var(--color-text-primary)] disabled:pointer-events-none disabled:opacity-40',
   {
     variants: {
       selected: {
         true: 'bg-[var(--color-surface-selected)] text-[var(--color-text-primary)]',
-        false: 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
+        false: 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-menu-hover)] hover:text-[var(--color-text-primary)]',
       },
     },
     defaultVariants: { selected: false },

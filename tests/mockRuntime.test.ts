@@ -15,6 +15,9 @@ test('mock runtime provides deterministic workspace catalogs', async () => {
   expect(await transport.request('/chats').then(response => response.json())).toMatchObject({
     chats: [
       { name: mockRuntimePreviewChat, display_name: 'Refine the design system' },
+      { name: 'sub-global-config', parent_chat: mockRuntimePreviewChat, depth: 1, last_child: false },
+      { name: 'sub-usage-view', parent_chat: mockRuntimePreviewChat, depth: 1, last_child: true },
+      { name: 'sub-usage-review', parent_chat: 'sub-usage-view', depth: 2, last_child: true },
       { display_name: 'Document the Runtime API' },
     ],
   })
@@ -69,6 +72,7 @@ test('mock runtime exposes every deterministic frontend preview state', async ()
     'events',
     'approval',
     'activity',
+    'streaming',
   ])
 
   expect(createMockRuntimePreview('session').workspaceProps).toMatchObject({

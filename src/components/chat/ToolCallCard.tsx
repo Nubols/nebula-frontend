@@ -199,14 +199,12 @@ export const ToolCallCard = memo(function ToolCallCard({ toolCall }: { toolCall:
       >
         <ToolActivityIcon name={toolCall.name} failed={failed} />
         <span className={cn(
-          'min-w-0 truncate text-sm',
-          pending
-            ? 'tool-activity-running'
-            : failed
-              ? 'text-[var(--color-status-danger)] transition-colors group-hover/tool:text-[var(--color-status-danger-strong)]'
-              : 'text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]',
+          'min-w-0 text-sm',
+          failed
+            ? 'text-[var(--color-status-danger)] transition-colors group-hover/tool:text-[var(--color-status-danger-strong)]'
+            : 'text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]',
         )}>
-          <ActivityText text={activity} />
+          <ActivityText text={activity} swapKey={toolCall.id ?? toolCall.name} className={pending ? 'tool-activity-running' : undefined} />
         </span>
         {open
           ? <ChevronDown size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
@@ -415,14 +413,25 @@ function formatResult(result: Record<string, unknown>): string {
  * 5 searches"). Opening it lists each call as its own row, indented.
  */
 /**
- * A changed label fades in from a dim copy instead of jumping, so "Reading
- * file" becomes "Read file", or a live row moves to its next action, smoothly.
+ * A tool row's label. A new label for the same call ("Reading" becoming
+ * "Read") changes in place; a different subject fades out, then the new one
+ * fades in on the same line, so two labels never overlap.
  */
-function ActivityText({ text }: { text: string }) {
+function ActivityText({ text, swapKey, className }: { text: string; swapKey?: string; className?: string }) {
   return (
-    <motion.span key={text} initial={{ opacity: 0.35 }} animate={{ opacity: 1 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
-      {text}
-    </motion.span>
+    <span className="grid min-w-0">
+      <AnimatePresence initial={false} mode="wait">
+        <motion.span
+          key={swapKey ?? text}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.18, ease: 'easeOut' } }}
+          exit={{ opacity: 0, transition: { duration: 0.1, ease: 'easeIn' } }}
+          className={cn('min-w-0 truncate [grid-area:1/1]', className)}
+        >
+          {text}
+        </motion.span>
+      </AnimatePresence>
+    </span>
   )
 }
 
@@ -444,7 +453,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({ kind, blocks }: { kind:
         className="group/tool inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg py-1 text-left outline-none focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1"
       >
         {createElement(Icon, { size: 13, 'aria-hidden': true, className: 'shrink-0 text-[var(--color-text-subtle)]' })}
-        <span className="min-w-0 truncate text-sm text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]">
+        <span className="min-w-0 text-sm text-[var(--color-text-muted)] transition-colors group-hover/tool:text-[var(--color-text-primary)]">
           <ActivityText text={label} />
         </span>
         {open
@@ -591,21 +600,38 @@ function EditGroupContent({ files, lines }: { files: EditedFile[]; lines: Map<st
  * and under it one row for the current call. Rows keep their places as calls
  * arrive and only their labels change; the current row fades in and out.
  */
-export const LiveToolGroup = memo(function LiveToolGroup({ kind, blocks }: { kind: ToolGroupKind; blocks: ToolCallBlockType[] }) {
+export const LiveToolGroup = memo(function LiveToolGroup({ kind, blocks, live = true }: { kind: ToolGroupKind; blocks: ToolCallBlockType[]; live?: boolean }) {
   const { earlier, current } = splitLiveGroup(blocks)
-  const first = earlier.length === 0
-    ? <ToolCallCard toolCall={current} />
-    : singleTarget(earlier) ? <ToolCallCard toolCall={earlier[earlier.length - 1]} /> : <ToolGroupRow kind={kind} blocks={earlier} />
+  // A settled run (the agent wrote text after it) is one summary row. The
+  // group stays mounted when it settles, so the current row can fade out
+  // without leaving its space: the text that follows takes that line.
+  const call = !live ? null : earlier.length === 0 ? current : singleTarget(earlier) ? earlier[earlier.length - 1] : null
+  const first = call ? <ToolCallCard toolCall={call} /> : <ToolGroupRow kind={kind} blocks={live ? earlier : blocks} />
+  // When the first row turns into the run's summary ("Read file A" into
+  // "Read 2 files"), one fades out and the other in on the same line.
+  const firstKey = call ? `call:${call.id ?? call.name}` : 'summary'
   return (
-    <div data-live-tool-group={kind} className="flex w-full min-w-0 max-w-full flex-col">
-      <div className="min-w-0 max-w-full">{first}</div>
-      <AnimatePresence initial={false}>
-        {earlier.length > 0 && (
+    <div data-live-tool-group={kind} className="relative flex w-full min-w-0 max-w-full flex-col">
+      <div className="grid min-w-0 max-w-full">
+        <AnimatePresence initial={false} mode="wait">
+          <motion.div
+            key={firstKey}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.18, ease: 'easeOut' } }}
+            exit={{ opacity: 0, transition: { duration: 0.1, ease: 'easeIn' } }}
+            className="min-w-0 max-w-full [grid-area:1/1]"
+          >
+            {first}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      <AnimatePresence initial={false} mode="popLayout">
+        {live && earlier.length > 0 && (
           <motion.div
             key="current"
             initial={{ opacity: 0, filter: `blur(${TOOL_ENTRANCE.blur}px)` }}
             animate={{ opacity: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.1, ease: 'easeOut' } }}
             transition={{ duration: TOOL_ENTRANCE.duration, ease: 'easeOut' }}
             className="min-w-0 max-w-full"
           >

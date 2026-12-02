@@ -25,6 +25,7 @@ export const workspacePreviewScenarios: WorkspacePreviewScenario[] = [
   { value: 'events', label: 'Chat events' },
   { value: 'approval', label: 'Tool approval' },
   { value: 'activity', label: 'Tool and hook activity' },
+  { value: 'streaming', label: 'Streaming answer and usage' },
 ]
 
 export function workspacePreviewScenario(value: string | null): WorkspacePreviewScenario {

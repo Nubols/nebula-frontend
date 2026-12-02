@@ -70,6 +70,8 @@ function clampSidebarWidth(width: number): number {
 export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, onDelete, onDeleteProject, onToggleHooks, activeView, onAgents, onConnections, onSearch, onSettings, brandLabel, identityLabel, identityInitial, identityMenuItems = [], onBrandSelect, externalNavigation, initialDeleteChat = null, overShader }: Props) {
   const [mobile, setMobile] = useState(isMobileSidebar)
   const [collapsed, setCollapsed] = useState(isMobileSidebar)
+  // The icon rail is a desktop layout; a phone drawer always shows its full content.
+  const rail = collapsed && !mobile
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     if (typeof window === 'undefined') return SIDEBAR_MIN_WIDTH
     const storedWidth = Number.parseFloat(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY) ?? '')
@@ -217,11 +219,16 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
 
   return (
     <TooltipProvider delayDuration={400}>
-      {mobile && !collapsed && (
+      {mobile && (
         <button
           type="button"
           aria-label="Close sidebar"
-          className="absolute inset-0 z-20 cursor-default bg-black/45 backdrop-blur-[1px]"
+          aria-hidden={collapsed}
+          tabIndex={collapsed ? -1 : 0}
+          className={cn(
+            'absolute inset-0 z-20 cursor-default bg-black/45 backdrop-blur-[1px] transition-opacity duration-300 ease-out motion-reduce:transition-none',
+            collapsed ? 'pointer-events-none opacity-0' : 'opacity-100',
+          )}
           onClick={() => setCollapsed(true)}
         />
       )}
@@ -244,12 +251,23 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
           'h-full flex-shrink-0',
           mobile ? 'absolute inset-y-0 left-0 z-30' : 'relative z-[1]',
         )}
-        style={{
+        style={mobile ? {
+          // On phones the drawer keeps its width and slides; shrinking it
+          // would squeeze its content while it closes. It hides only once
+          // the slide has finished.
+          paddingTop: 'var(--desktop-sidebar-top-inset, 0px)',
+          width: `min(${sidebarWidth}px, calc(100vw - 3rem))`,
+          transform: collapsed ? 'translateX(-100%)' : 'translateX(0)',
+          visibility: collapsed ? 'hidden' : 'visible',
+          transition: reduceMotion
+            ? 'none'
+            : collapsed
+              ? 'transform 300ms cubic-bezier(0.32,0.72,0,1), visibility 0s linear 300ms'
+              : 'transform 300ms cubic-bezier(0.32,0.72,0,1), visibility 0s',
+        } : {
           // macOS draws its window buttons over the top-left corner; start below them.
           paddingTop: 'var(--desktop-sidebar-top-inset, 0px)',
-          width: mobile
-            ? (collapsed ? 0 : `min(${sidebarWidth}px, calc(100vw - 3rem))`)
-            : (collapsed ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth),
+          width: collapsed ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth,
           transition: isResizing
             ? 'none'
             : 'width 260ms cubic-bezier(0.4,0,0.2,1)',
@@ -273,7 +291,7 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
           onMouseLeave={() => setHovered(false)}
           className={cn(
             'relative z-10 flex h-full w-full flex-col overflow-hidden ui-border-sidebar',
-            mobile && collapsed && 'invisible pointer-events-none',
+            mobile && collapsed && 'pointer-events-none',
           )}
           style={{ background: 'var(--color-surface-sidebar)' }}
         >
@@ -300,7 +318,7 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
         )}
 
         {/* ── Header — fixed h-16 so nav buttons never shift ── */}
-        {collapsed ? (
+        {rail ? (
           <div className="px-2 h-16 flex items-center flex-shrink-0">
             <IconButton
               label="Expand sidebar"
@@ -368,16 +386,16 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
 
         {/* ── Nav buttons ── */}
         <div className="flex flex-col gap-0.5 px-2 pb-3 flex-shrink-0">
-          <NavBtn icon={<SquarePen size={15} />}         label="New Session" collapsed={collapsed} active={activeView === 'sessions' && activeChat === null} onClick={() => selectFromSidebar(onNew)} />
-          <NavBtn icon={<Bot size={15} />}              label="Agents"      collapsed={collapsed} active={activeView === 'agents'} onClick={() => selectFromSidebar(onAgents)} />
-          <NavBtn icon={<Blocks size={15} />}            label="Capabilities" collapsed={collapsed} active={activeView === 'connections'} onClick={() => selectFromSidebar(onConnections)} />
-          <NavBtn icon={<Search size={15} />}           label="Search"      collapsed={collapsed} active={activeView === 'search'} onClick={() => selectFromSidebar(onSearch)} />
+          <NavBtn icon={<SquarePen size={15} />}         label="New Session" collapsed={rail} active={activeView === 'sessions' && activeChat === null} onClick={() => selectFromSidebar(onNew)} />
+          <NavBtn icon={<Bot size={15} />}              label="Agents"      collapsed={rail} active={activeView === 'agents'} onClick={() => selectFromSidebar(onAgents)} />
+          <NavBtn icon={<Blocks size={15} />}            label="Capabilities" collapsed={rail} active={activeView === 'connections'} onClick={() => selectFromSidebar(onConnections)} />
+          <NavBtn icon={<Search size={15} />}           label="Search"      collapsed={rail} active={activeView === 'search'} onClick={() => selectFromSidebar(onSearch)} />
           {externalNavigation.map(item => (
             <NavBtn
               key={item.id}
               icon={item.icon}
               label={item.label}
-              collapsed={collapsed}
+              collapsed={rail}
               active={item.active ?? false}
               onClick={() => selectFromSidebar(item.onSelect)}
             />
@@ -385,7 +403,7 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
         </div>
 
         {/* ── Sessions list (expanded only) ── */}
-        {!collapsed ? (
+        {!rail ? (
           <ScrollArea className="flex-1 px-2 pb-2">
               <p className="sticky top-0 z-10 bg-[var(--color-surface-sidebar)] px-3 py-1.5 text-[10px] font-semibold text-white/35 uppercase tracking-widest select-none">
               Sessions
@@ -520,10 +538,12 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
                               initial={reduceMotion ? false : { opacity: 0, y: -5 }}
                               animate={{ opacity: 1, y: 0 }}
                               transition={reduceMotion ? { duration: 0 } : { duration: 0.2, delay: index * 0.02 }}
-                              style={{ overflow: 'hidden', marginBottom: 2 }}
+                              // Subagent connectors reach into the gap so their lines stay continuous.
+                              style={{ overflow: (chat.depth ?? 0) > 0 ? 'visible' : 'hidden', marginBottom: 2 }}
                             >
                               <SessionItem
                                 chat={chat}
+                                treeGuides={treeGuides(chat, group.chats)}
                                 grouped
                                 initialConfirmOpen={chat.name === initialDeleteChat}
                                 active={chat.name === activeChat}
@@ -547,7 +567,8 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
 
         {/* ── Footer ── */}
         <div
-          className="px-2 pt-2 pb-2 flex-shrink-0"
+          // Phones with rounded corners and a home indicator: keep the footer above them.
+          className="px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex-shrink-0"
           style={{ borderTop: '1px solid var(--color-border-default)' }}
         >
           {footerIdentityMenuItems.length > 0 ? <Popover open={identityMenuOpen} onOpenChange={setIdentityMenuOpen}>
@@ -556,22 +577,22 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
                 <PopoverTrigger asChild>
                   <Button variant="ghost" className={cn(
                     'min-w-0 gap-2.5 border-0 text-left',
-                    collapsed
+                    rail
                       ? 'ml-0.5 h-9 w-9 p-0'
                       : 'h-9 w-full justify-start px-2 py-0',
                   )}>
                     <div className="flex h-6 w-6 min-w-[24px] flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500/70 to-indigo-600/70">
                       <span className="text-[10px] font-semibold text-white leading-none">{identityInitial.slice(0, 1).toUpperCase()}</span>
                     </div>
-                    {!collapsed && (
+                    {!rail && (
                       <span className="min-w-0 flex-1 truncate text-[13px] text-white/65">{identityLabel}</span>
                     )}
                   </Button>
                 </PopoverTrigger>
               </TooltipTrigger>
-              {collapsed && <TooltipContent side="right">{identityLabel}</TooltipContent>}
+              {rail && <TooltipContent side="right">{identityLabel}</TooltipContent>}
             </Tooltip>
-            <PopoverContent side={collapsed ? 'right' : 'top'} align="start" sideOffset={8} className="w-56 p-1.5">
+            <PopoverContent side={rail ? 'right' : 'top'} align="start" sideOffset={8} className="w-56 p-1.5">
               <div className="mb-1 border-b border-[var(--color-border-subtle)] px-2 py-2">
                 <p className="truncate text-[12px] font-medium text-white/80">{identityLabel}</p>
               </div>
@@ -588,15 +609,15 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
               <TooltipTrigger asChild>
                 <div className={cn(
                   'flex min-w-0 items-center gap-2.5 rounded-xl transition-colors duration-150',
-                  collapsed ? 'ml-0.5 h-9 w-9 justify-center' : 'h-9 w-full px-2',
+                  rail ? 'ml-0.5 h-9 w-9 justify-center' : 'h-9 w-full px-2',
                 )}>
                   <div className="flex h-6 w-6 min-w-[24px] flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500/70 to-indigo-600/70">
                     <span className="text-[10px] font-semibold text-white leading-none">{identityInitial.slice(0, 1).toUpperCase()}</span>
                   </div>
-                  {!collapsed && <span className="min-w-0 flex-1 truncate text-[13px] text-white/65">{identityLabel}</span>}
+                  {!rail && <span className="min-w-0 flex-1 truncate text-[13px] text-white/65">{identityLabel}</span>}
                 </div>
               </TooltipTrigger>
-              {collapsed && <TooltipContent side="right">{identityLabel}</TooltipContent>}
+              {rail && <TooltipContent side="right">{identityLabel}</TooltipContent>}
             </Tooltip>
           )}
         </div>
@@ -666,10 +687,41 @@ function isGeneratedChatName(chatName: string): boolean {
     /^\d{4}-\d{2}-\d{2}-\d{6}$/.test(chatName)
 }
 
-function treePrefix(chat: ChatSession): string {
+/**
+ * For each ancestor level of a subagent, whether that ancestor has a later
+ * sibling, so its vertical guide continues past this row.
+ */
+function treeGuides(chat: ChatSession, chats: ChatSession[]): boolean[] {
   const depth = chat.depth ?? 0
-  if (depth <= 0) return ''
-  return `${'  '.repeat(Math.max(0, depth - 1))}${chat.last_child ? '└─ ' : '├─ '}`
+  if (depth <= 1) return []
+  const byName = new Map(chats.map(entry => [entry.name, entry]))
+  const guides = Array<boolean>(depth - 1).fill(false)
+  let ancestor = chat.parent_chat ? byName.get(chat.parent_chat) : undefined
+  while (ancestor && (ancestor.depth ?? 0) > 0) {
+    guides[(ancestor.depth ?? 1) - 1] = !ancestor.last_child
+    ancestor = ancestor.parent_chat ? byName.get(ancestor.parent_chat) : undefined
+  }
+  return guides
+}
+
+/** Thin connectors from a subagent to its parent: one column per level. */
+function TreeConnector({ depth, last, guides }: { depth: number; last: boolean; guides: boolean[] }) {
+  return (
+    <span aria-hidden="true" className="relative mr-1.5 flex h-9 shrink-0 self-stretch">
+      {Array.from({ length: depth }, (_, level) => {
+        const own = level === depth - 1
+        return (
+          <span key={level} className="tree-connector relative w-3.5 shrink-0">
+            {own
+              ? last
+                ? <span className="tree-connector-elbow" />
+                : <><span className="tree-connector-through" /><span className="tree-connector-branch" /></>
+              : guides[level] && <span className="tree-connector-guide" />}
+          </span>
+        )
+      })}
+    </span>
+  )
 }
 
 function SessionName({ name, isSubagent }: {
@@ -801,9 +853,10 @@ function HookIndicator({ chat, onToggleHooks }: {
 }
 
 function SessionItem({
-  chat, active, grouped = false, initialConfirmOpen, onSelect, onDelete, onToggleHooks,
+  chat, treeGuides = [], active, grouped = false, initialConfirmOpen, onSelect, onDelete, onToggleHooks,
 }: {
   chat: ChatSession
+  treeGuides?: boolean[]
   active: boolean
   grouped?: boolean
   initialConfirmOpen: boolean
@@ -836,9 +889,7 @@ function SessionItem({
             ? <HookIndicator chat={chat} onToggleHooks={onToggleHooks} />
             : <span aria-hidden="true" className="mr-2 h-5 w-[13px] shrink-0" />}
         {(chat.depth ?? 0) > 0 && (
-          <span className="text-[12px] text-white/25 flex-shrink-0 whitespace-pre">
-            {treePrefix(chat)}
-          </span>
+          <TreeConnector depth={chat.depth ?? 0} last={Boolean(chat.last_child)} guides={treeGuides} />
         )}
         <SessionName name={displayName} isSubagent={isSubagent} />
       </span>
