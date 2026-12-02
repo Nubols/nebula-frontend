@@ -15,11 +15,17 @@ interface Props {
   onOpenReviewChange?: (changeId: string) => void
 }
 
+/** Follow-bottom spring: critically damped, settling in about 250 ms. */
+const FOLLOW_STIFFNESS = 256
+const FOLLOW_DAMPING = 32
+
 export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenReviewChange }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<number | null>(null)
   const lastFrameRef = useRef<number | null>(null)
+  const velocityRef = useRef(0)
+  const positionRef = useRef(0)
   const mountedRef = useRef(false)
   const lastUserIdRef = useRef<string | undefined>(undefined)
   const pinnedToBottomRef = useRef(true)
@@ -48,6 +54,7 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
       frameRef.current = null
     }
     lastFrameRef.current = null
+    velocityRef.current = 0
   }, [])
 
   const followBottom = useCallback((immediate = false) => {
@@ -56,6 +63,7 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
 
     if (immediate) {
       element.scrollTop = element.scrollHeight - element.clientHeight
+      velocityRef.current = 0
       return
     }
     if (frameRef.current !== null) return
@@ -70,18 +78,34 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
 
       const destination = Math.max(0, current.scrollHeight - current.clientHeight)
       const distance = destination - current.scrollTop
-      const elapsed = lastFrameRef.current === null ? 16 : Math.min(50, time - lastFrameRef.current)
+      // A slow frame (a large Markdown render) advances at most 20 ms, so it
+      // briefly slows the glide instead of making it leap.
+      const elapsed = lastFrameRef.current === null ? 16 : Math.min(20, time - lastFrameRef.current)
       lastFrameRef.current = time
 
-      if (Math.abs(distance) <= 0.5) {
+      if (Math.abs(distance) <= 0.5 && Math.abs(velocityRef.current) < 20) {
         current.scrollTop = destination
         frameRef.current = null
         lastFrameRef.current = null
+        velocityRef.current = 0
         return
       }
 
-      // Time-based easing keeps the same softness at different frame rates.
-      current.scrollTop += distance * (1 - Math.exp(-elapsed / 72))
+      // A critically damped spring: it starts from rest and keeps its speed
+      // when more text arrives mid-scroll, so new lines glide in instead of
+      // jolting. Sub-steps keep it stable through long frames.
+      // scrollTop reads back in whole pixels; keep the exact position while
+      // nothing else has moved the view.
+      let position = Math.abs(positionRef.current - current.scrollTop) < 1 ? positionRef.current : current.scrollTop
+      let velocity = velocityRef.current
+      for (let remaining = elapsed; remaining > 0; remaining -= 8) {
+        const dt = Math.min(8, remaining) / 1000
+        velocity += (FOLLOW_STIFFNESS * (destination - position) - FOLLOW_DAMPING * velocity) * dt
+        position = Math.min(destination, position + velocity * dt)
+      }
+      velocityRef.current = position >= destination ? 0 : velocity
+      positionRef.current = position
+      current.scrollTop = position
       frameRef.current = window.requestAnimationFrame(step)
     }
 
