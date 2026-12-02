@@ -11,7 +11,7 @@ import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, 
 import { Children, createElement, isValidElement, memo, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
-import { CHUNK_SPREAD_MS, rehypeWordFade, WORD_FADE_MS } from '#nubols/lib/streamReveal'
+import { CHUNK_SPREAD_MS, createFadeTimeline, rehypeWordFade, WORD_FADE_MS, type FadeTimeline } from '#nubols/lib/streamReveal'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -561,7 +561,7 @@ function TextBlock({ content, streaming }: { content: string; streaming: boolean
   const [fades] = useState(streaming)
   const active = fades && !reduceMotion
   // When each word starts fading; filled in by the fade plugin as words arrive.
-  const [seen] = useState<number[]>(() => [])
+  const [timeline] = useState(createFadeTimeline)
   // One more render once the last fade ends, so finished words are plain text.
   const [settled, settle] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
@@ -570,15 +570,15 @@ function TextBlock({ content, streaming }: { content: string; streaming: boolean
     return () => window.clearTimeout(timer)
   }, [active, content])
   if (!active) return <MarkdownContent content={content} />
-  return <MarkdownContent content={content} seen={seen} epoch={settled} />
+  return <MarkdownContent content={content} timeline={timeline} epoch={settled} />
 }
 
-const MarkdownContent = memo(function MarkdownContent({ content, seen, epoch }: { content: string; seen?: number[]; epoch?: number }) {
+const MarkdownContent = memo(function MarkdownContent({ content, timeline, epoch }: { content: string; timeline?: FadeTimeline; epoch?: number }) {
   // A new plugin per content or settle pass, so fades are recomputed each render that matters.
   const rehypePlugins = useMemo(
-    () => (seen ? [rehypeWordFade({ seen })] : []),
+    () => (timeline ? [rehypeWordFade({ timeline })] : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [seen, content, epoch],
+    [timeline, content, epoch],
   )
   return (
     <div className="min-w-0 max-w-full overflow-x-hidden">

@@ -1,38 +1,53 @@
 /**
- * Streamed answers show each word as soon as it arrives, fading it in. A
- * chunk of several words starts their fades a few milliseconds apart, so it
- * reads word by word instead of landing as a block; the chunk is laid out at
- * once and the whole spread stays under CHUNK_SPREAD_MS.
+ * Streamed answers show each word as it arrives, fading it in. A chunk's
+ * words start their fades evenly spaced over the time since the previous
+ * chunk, so text arriving in uneven bursts reads at a steady cadence; the
+ * spread never exceeds CHUNK_SPREAD_MS, so the fade trails the stream by at
+ * most that much. Words are laid out the moment they arrive.
  */
 
 /** How long one word takes to fade in. */
 export const WORD_FADE_MS = 320
-/** Gap between fade starts of consecutive words in one chunk. */
+/** Gap between fade starts when the arrival rate is unknown (the first chunk). */
 export const WORD_STAGGER_MS = 12
-/** The last word of a chunk starts fading at most this long after the first. */
-export const CHUNK_SPREAD_MS = 120
+/** Slowest cadence: after a pause, words still follow each other quickly. */
+export const MAX_WORD_GAP_MS = 40
+/** The last word of a chunk starts fading at most this long after it arrived. */
+export const CHUNK_SPREAD_MS = 250
 
 // A minimal hast shape: enough to walk the tree react-markdown builds.
 interface HastText { type: 'text'; value: string }
 interface HastElement { type: 'element'; tagName: string; properties?: Record<string, unknown>; children: HastNode[] }
 type HastNode = HastText | HastElement | { type: string; children?: HastNode[] }
 
-export interface WordFadeClock {
+export interface FadeTimeline {
   /** When each word starts fading in, by its position in the answer. */
-  seen: number[]
+  starts: number[]
+  /** When the previous chunk arrived. */
+  lastArrival: number | null
+}
+
+export const createFadeTimeline = (): FadeTimeline => ({ starts: [], lastArrival: null })
+
+export interface WordFadeClock {
+  timeline: FadeTimeline
   /** Defaults to performance.now(). */
   now?: number
 }
 
 const SKIPPED = new Set(['pre', 'code'])
 
-/** When the words new in this render start fading: now, then a few ms apart. */
-export function scheduleNewWords(seen: number[], total: number, now: number): void {
-  const fresh = total - seen.length
+/** Schedules the fade starts of words new in this render. */
+export function scheduleNewWords(timeline: FadeTimeline, total: number, now: number): void {
+  const { starts } = timeline
+  const fresh = total - starts.length
   if (fresh <= 0) return
-  const step = Math.min(WORD_STAGGER_MS, CHUNK_SPREAD_MS / fresh)
-  const start = Math.max(now, seen.length ? seen[seen.length - 1] : now)
-  for (let index = 0; index < fresh; index++) seen.push(start + index * step)
+  const interval = timeline.lastArrival === null ? fresh * WORD_STAGGER_MS : now - timeline.lastArrival
+  const gap = Math.min(interval / fresh, MAX_WORD_GAP_MS, CHUNK_SPREAD_MS / fresh)
+  // Continue after words still waiting to start, so the order and cadence hold.
+  let start = Math.max(now, starts.length ? starts[starts.length - 1] + gap : now)
+  for (let index = 0; index < fresh; index++, start += gap) starts.push(start)
+  timeline.lastArrival = now
 }
 
 /**
@@ -43,7 +58,7 @@ export function scheduleNewWords(seen: number[], total: number, now: number): vo
 export function rehypeWordFade(clock: WordFadeClock) {
   return () => (tree: HastNode) => {
     const now = clock.now ?? performance.now()
-    scheduleNewWords(clock.seen, countWords(tree), now)
+    scheduleNewWords(clock.timeline, countWords(tree), now)
     let index = 0
     const visit = (node: HastNode) => {
       if (!('children' in node) || !node.children) return
@@ -62,7 +77,7 @@ export function rehypeWordFade(clock: WordFadeClock) {
         for (const part of (child as HastText).value.split(/(\s+)/)) {
           if (!part) continue
           if (/^\s+$/.test(part)) { plain += part; continue }
-          const age = now - clock.seen[index++]
+          const age = now - clock.timeline.starts[index++]
           if (age >= WORD_FADE_MS) { plain += part; continue }
           if (plain) children.push({ type: 'text', value: plain })
           plain = ''
