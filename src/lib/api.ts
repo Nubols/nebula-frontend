@@ -355,6 +355,25 @@ export async function fetchAgents(): Promise<AgentInfo[]> {
   return defaultAgent ? [{ ...defaultAgent, name: 'Default' }, ...agents] : agents
 }
 
+export interface RuntimeDefaults {
+  model?: string
+  reasoning_effort?: ReasoningEffortChoice
+  security_mode?: SecurityMode
+  hide_thinking?: boolean
+}
+
+/** The runtime's global defaults, shared with the TUI's /config and the Default agent. */
+export async function saveRuntimeDefaults(changes: RuntimeDefaults): Promise<RuntimeDefaults> {
+  const res = await runtimeRequest('/configuration/defaults', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  })
+  const data = await res.json().catch(() => ({})) as RuntimeDefaults & { error?: string }
+  if (!res.ok) throw new Error(data.error ?? `Failed to save defaults (${res.status})`)
+  return data
+}
+
 export type ConfigurationDocumentKind = 'agents' | 'skills' | 'rules' | 'commands'
 export interface ConfigurationDocument {
   content: string
@@ -763,6 +782,14 @@ export async function fetchWorkspaceChange(id: string): Promise<WorkspaceChange>
   const body = await response.json()
   if (!response.ok || body.error) throw new Error(body.error ?? `HTTP ${response.status}`)
   return body.change as WorkspaceChange
+}
+
+/** One file's net patch across a run of its changes (needs a runtime with /changes/combined). */
+export async function fetchCombinedChangePatch(from: string, to: string): Promise<string> {
+  const response = await runtimeRequest(`/changes/combined?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+  const data = await response.json().catch(() => ({})) as { patch?: string; error?: string }
+  if (!response.ok || typeof data.patch !== 'string') throw new Error(data.error ?? `Failed to combine changes (${response.status})`)
+  return data.patch
 }
 
 export async function fetchWorkspaceChanges(chat?: string): Promise<WorkspaceChange[]> {

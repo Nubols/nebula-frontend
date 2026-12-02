@@ -6,13 +6,36 @@ import { workspacePreviewScenario } from './scenarios'
 const scenario = workspacePreviewScenario(new URLSearchParams(window.location.search).get('preview'))
 const preview = createMockRuntimePreview(isMockRuntimePreviewMode(scenario.value) ? scenario.value : 'workspace')
 
+// Sends a message through the real composer; the mock answers with a timed turn.
+function ReplayButton() {
+  const replay = () => {
+    const textarea = document.querySelector<HTMLTextAreaElement>('textarea')
+    if (!textarea) return
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(textarea, 'Replay a live turn')
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.click())
+  }
+  return (
+    <button
+      type="button"
+      onClick={replay}
+      className="fixed right-16 top-3 z-[200] rounded-lg bg-[var(--color-surface-panel)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] shadow-[var(--shadow-surface)] hover:bg-[var(--color-surface-hover)]"
+    >
+      Replay a live turn
+    </button>
+  )
+}
+
 export default function WorkspacePreview() {
   if (scenario.value === 'unavailable') {
     return <RuntimeUnavailable checking={false} onRetry={() => window.location.reload()} />
   }
-  return <RuntimeWorkspace
-    transport={preview.transport}
-    {...preview.workspaceProps}
-    initialSettingsSection={scenario.settingsSection}
-  />
+  return <>
+    <RuntimeWorkspace
+      transport={preview.transport}
+      {...preview.workspaceProps}
+      initialSettingsSection={scenario.settingsSection}
+    />
+    {scenario.value === 'activity' && <ReplayButton />}
+  </>
 }

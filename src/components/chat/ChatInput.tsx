@@ -4,9 +4,12 @@ import { Activity, ArrowUp, Square, Paperclip, ChevronDown, Bot, Folder, LoaderC
 import { uploadAttachment, deleteAttachment, fetchCommands, type QueueItem, type RuntimeCommand } from '#nebula/lib/api'
 import { matchingCommands, slashCommandToken } from '#nebula/lib/commandPalette'
 import { cn } from '#nebula/lib/utils'
+import { composerEnterSubmits, touchComposerInput } from '#nebula/lib/composerKeyboard'
 import { Popover, PopoverContent, PopoverTrigger } from '#nebula/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
 import { RuntimeModelSelector } from '../ui/runtime-model-selector'
+import { HoverMenu } from '#nebula/components/ui/hover-menu'
+import { AgentDetailPanel } from './AgentDetailPanel'
 import { getRuntimeHostServices } from '../../runtime/hostServices'
 import { AttachmentPreview } from './AttachmentPreview'
 import { editImageTokens, imageSpans } from '../../lib/imageInput'
@@ -101,10 +104,12 @@ async function pickProjectDirectory(): Promise<string | null> {
 export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, agents, pendingAgent, onSwitchAgent, lockedAgent, securityMode = 'default', securityModeOverride, onSwitchSecurityMode, cwd = '.', workspaceRoot, onSwitchCwd, reasoningEffort = 'medium', reasoningEffortOverride = null, inheritedReasoningEffort = 'medium', onSwitchReasoningEffort, models = [], model = '', modelOverride = null, inheritedModel = '', onSwitchModel, priorityPanel, onPriorityPanelHeightChange, busy = streaming, queue = [], onSteerQueued, onTakeBackQueued }: Props) {
   const reduceMotion = useReducedMotion()
   const priorityPanelRef = useRef<HTMLDivElement>(null)
-  const hasPriorityPanel = Boolean(priorityPanel)
+  // Panels that stay above the composer (an approval, the queue) reserve
+  // room under the last message; the slash-command list is a passing popup.
+  const reservedPanel = priorityPanel ? 'priority' : queue.length ? 'queue' : null
   useEffect(() => {
     const panel = priorityPanelRef.current
-    if (!hasPriorityPanel || !panel) {
+    if (!reservedPanel || !panel) {
       onPriorityPanelHeightChange?.(0)
       return
     }
@@ -114,7 +119,7 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
     const observer = new ResizeObserver(measure)
     observer.observe(panel)
     return () => observer.disconnect()
-  }, [hasPriorityPanel, onPriorityPanelHeightChange])
+  }, [reservedPanel, onPriorityPanelHeightChange])
   const [value, setValue]     = useState('')
   const [files, setFiles]     = useState<File[]>([])
   const filesRef = useRef(files)
@@ -247,6 +252,11 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
   }, [cursor, value])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // An input method still composing owns Enter and the arrows.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    const key = { key: e.key, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey }
+    // Phones: Enter adds a line and the send button sends.
+    const enterSubmits = composerEnterSubmits(key, touchComposerInput())
     const textarea = textareaRef.current
     if (textarea && !e.shiftKey && textarea.selectionStart === textarea.selectionEnd) {
       const position = textarea.selectionStart
@@ -269,7 +279,8 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
         : index < 0 ? commandMatches.length - 1 : (index - 1 + commandMatches.length) % commandMatches.length)
       return
     }
-    if (commandOpen && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.altKey))) {
+    // In the command list Enter picks the highlighted command, phones included.
+    if (commandOpen && (e.key === 'Tab' || composerEnterSubmits(key, false))) {
       e.preventDefault()
       chooseCommand(commandMatches[commandIndex < 0 ? 0 : commandIndex] ?? commandMatches[0])
       return
@@ -279,7 +290,7 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
       setDismissedCommand(commandKey)
       return
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.altKey) { e.preventDefault(); submit() }
+    if (enterSubmits) { e.preventDefault(); submit() }
   }
 
   const updateDraft = (next: string, position: number) => {
@@ -455,7 +466,7 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
         <AnimatePresence>
           {panel && (
             <motion.div
-              ref={hasPriorityPanel ? priorityPanelRef : undefined}
+              ref={panel === reservedPanel ? priorityPanelRef : undefined}
               key={panel}
               initial={reduceMotion ? false : { opacity: 0, y: 22 }}
               animate={{ opacity: 1, y: 0 }}
@@ -534,6 +545,7 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
             value={value}
             onChange={onTextChange}
             onKeyDown={onKeyDown}
+            enterKeyHint="enter"
             onPaste={onPaste}
             onSelect={event => {
               const textarea = event.currentTarget
@@ -723,33 +735,27 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
                     <TooltipContent side="top">Agent selection</TooltipContent>
                   </Tooltip>
 
-                  <PopoverContent side="top" align="start" onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}>
-                    <TooltipProvider delayDuration={400} disableHoverableContent>
-                      <AgentOption
-                        label="Default"
-                        active={!selectedAgent}
-                        activeRef={!selectedAgent ? activeAgentRef : undefined}
-                        tooltipContent={defaultAgent
-                          ? <AgentTooltipBody agent={defaultAgent} />
-                          : (
-                            <div className="space-y-1">
-                              <p className="text-[11px] font-medium text-white/80">Default session</p>
-                              <p className="text-[11px] text-white/45">Using default .nebula/ config</p>
-                            </div>
-                          )}
-                        onClick={() => { onSwitchAgent(null); setAgentOpen(false) }}
-                      />
-                      {configuredAgents.map(a => (
-                        <AgentOption
-                          key={a.name}
-                          label={formatAgentName(a.name)}
-                          active={a.name === selectedAgent}
-                          activeRef={a.name === selectedAgent ? activeAgentRef : undefined}
-                          tooltipContent={<AgentTooltipBody agent={a} />}
-                          onClick={() => { onSwitchAgent(a.name); setAgentOpen(false) }}
-                        />
-                      ))}
-                    </TooltipProvider>
+                  <PopoverContent side="top" align="start" className="w-48 p-1.5" onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => e.preventDefault()}>
+                    {/* Hovering an agent shows what it runs with beside it, like
+                        the account menu's usage; clicking selects it. */}
+                    <HoverMenu
+                      flyoutAlign="bottom"
+                      onDone={() => setAgentOpen(false)}
+                      items={[
+                        {
+                          label: 'Default',
+                          active: !selectedAgent,
+                          onSelect: () => onSwitchAgent(null),
+                          panel: <AgentDetailPanel agent={defaultAgent} models={models} />,
+                        },
+                        ...configuredAgents.map(agent => ({
+                          label: formatAgentName(agent.name),
+                          active: agent.name === selectedAgent,
+                          onSelect: () => onSwitchAgent(agent.name),
+                          panel: <AgentDetailPanel agent={agent} models={models} />,
+                        })),
+                      ]}
+                    />
                   </PopoverContent>
                 </Popover>
               )}
@@ -790,112 +796,3 @@ export function ChatInput({ onSend, onAbort, streaming, disabled, placeholder, a
   )
 }
 
-function AgentOption({ label, active, activeRef, tooltipContent, onClick }: {
-  label: string
-  active: boolean
-  activeRef?: React.RefObject<HTMLButtonElement | null>
-  tooltipContent: React.ReactNode
-  onClick: () => void
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          ref={active ? activeRef : undefined}
-          onClick={onClick}
-          className={cn(
-            'flex w-full items-center rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors duration-100',
-            active
-              ? 'bg-white/[0.08] text-white'
-              : 'text-white/60 hover:bg-white/[0.05] hover:text-white/90',
-          )}
-        >
-          {label}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8} className="max-w-[220px] pb-2.5 pt-3">
-        {tooltipContent}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
-function AgentTooltipBody({ agent }: { agent: AgentInfo }) {
-  const params = [
-    agent.model       && `model: ${agent.model}`,
-    agent.temperature !== undefined && `temp: ${agent.temperature}`,
-    agent.max_tokens  !== undefined && `max_tokens: ${agent.max_tokens}`,
-    agent.reasoning_effort && `effort: ${agent.reasoning_effort}`,
-    agent.thinking    !== undefined && `thinking: ${agent.thinking}`,
-  ].filter(Boolean) as string[]
-
-  return (
-    <div className="space-y-2">
-      {agent.description && (
-        <p className="text-[11px] text-white/70">{agent.description}</p>
-      )}
-
-      {params.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {params.map(p => (
-            <span key={p} className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-white/[0.06] text-white/50">{p}</span>
-          ))}
-        </div>
-      )}
-
-      {agent.tools && Object.keys(agent.tools).length > 0 && (
-        <div>
-          <p className="text-[10px] font-semibold text-white/35 uppercase tracking-widest select-none mb-1">Tools</p>
-          <div className="flex flex-wrap gap-1">
-            {Object.entries(agent.tools).map(([tool, perm]) => (
-              <span
-                key={tool}
-                className={cn(
-                  'text-[10px] font-mono px-1.5 py-0.5 rounded-md',
-                  perm === 'allow' && 'bg-[var(--color-status-success-surface)] text-[var(--color-status-success)]',
-                  perm === 'ask'   && 'bg-[var(--color-status-warning-surface)] text-[var(--color-status-warning)]',
-                  perm === 'deny'  && 'bg-[var(--color-status-danger-surface)] text-[var(--color-status-danger)]',
-                )}
-              >
-                {tool}: {perm}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {agent.mcp && agent.mcp.length > 0 && (
-        <div>
-          <p className="text-[10px] font-semibold text-white/35 uppercase tracking-widest select-none mb-1">MCP</p>
-          <div className="flex flex-wrap gap-1">
-            {agent.mcp.map(s => (
-              <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-sky-500/10 text-sky-400/80">{s}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {agent.skills && agent.skills.length > 0 && (
-        <div>
-          <p className="text-[10px] font-semibold text-white/35 uppercase tracking-widest select-none mb-1">Skills</p>
-          <div className="flex flex-wrap gap-1">
-            {agent.skills.map(s => (
-              <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-violet-500/10 text-violet-400/80">{s}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {agent.hooks && agent.hooks.length > 0 && (
-        <div>
-          <p className="text-[10px] font-semibold text-white/35 uppercase tracking-widest select-none mb-1">Hooks</p>
-          <div className="flex flex-wrap gap-1">
-            {agent.hooks.map(s => (
-              <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-sky-400/10 text-sky-300/80">{s}</span>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, useCallback, useRef, useEffect } from 'react'
+import { onAppResume } from '#nebula/runtime/appResume'
 import { fetchChat, streamMessage, streamHookEvents, respondInput, reconnectStream, cancelChat, fetchQueue, enqueueMessage, removeQueuedMessage, steerQueuedMessage, type QueueItem, type ReasoningEffort, type RunInfo, type SecurityMode, type Message, type SSEEvent, type ToolDisplay } from '#nebula/lib/api'
 
 // ── Content block types ───────────────────────────────────────────────────────
@@ -33,12 +34,14 @@ export interface NoticeBlock {
   type: 'notice'
   ok: boolean
   content: string
+  /** What finished: "terminal" or "subagent". */
+  event?: string
 }
 
 export type ContentBlock = TextBlock | ThinkingBlock | ToolCallBlock | CompactionBlock | NoticeBlock
 
 function noticeBlock(message: Message): NoticeBlock {
-  return { type: 'notice', ok: message.ok ?? message.exit_code === 0, content: message.content ?? '' }
+  return { type: 'notice', ok: message.ok ?? message.exit_code === 0, content: message.content ?? '', event: message.event }
 }
 
 export interface ChatMessage {
@@ -326,6 +329,22 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
     abortRef.current = null
   }, [])
 
+  // When the app comes back (iOS drops the connections of a suspended web
+  // app without reporting it), do what switching away and back does: drop the
+  // readers, reload the chat and reattach to a turn that is still running.
+  // The runtime replays that turn from its start, so nothing is lost.
+  const [resumeCount, setResumeCount] = useState(0)
+  useEffect(() => onAppResume(() => {
+    pendingEditRef.current?.()
+    pendingEditRef.current = null
+    abortRef.current?.()
+    abortRef.current = null
+    activeAssistantIdRef.current = null
+    setStreamOwner(null)
+    setMessages(previous => previous.map(message => message.streaming ? { ...message, streaming: false } : message))
+    setResumeCount(count => count + 1)
+  }), [setStreamOwner])
+
   useEffect(() => {
     if (!chatName) return
 
@@ -429,7 +448,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
       .finally(() => { if (!cancelled) setLoading(false) })
 
     return () => { cancelled = true }
-  }, [chatName, handleUserInput, setStreamOwner])
+  }, [chatName, handleUserInput, setStreamOwner, resumeCount])
 
   useEffect(() => {
     if (!chatName) return
@@ -515,7 +534,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
       }).catch(() => {})
     })
     return () => { hookMsgRef.current = null; hookEventRef.current = null; abort() }
-  }, [chatName, handleUserInput, setStreamOwner])
+  }, [chatName, handleUserInput, setStreamOwner, resumeCount])
 
   const send = useCallback(async (text: string, targetName?: string, targetAgent?: string, securityMode?: SecurityMode, reasoningEffort?: ReasoningEffort, model?: string, replaceLastUser?: string, editIdentity?: { index: number; createdAtMs?: number; requestId?: string }) => {
     const name = targetName ?? chatName

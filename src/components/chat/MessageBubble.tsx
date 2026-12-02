@@ -1,12 +1,14 @@
 import { ConfigurationSnapshot, UsageSnapshot } from './RuntimeCommandSnapshot'
 import { cn } from '#nebula/lib/utils'
 import { type ChatMessage, type ContentBlock } from '#nebula/hooks/useChat'
-import { ToolCallCard } from '#nebula/components/chat/ToolCallCard'
+import { LiveToolGroup, ToolCallCard, ToolGroupRow } from '#nebula/components/chat/ToolCallCard'
+import { groupToolBlocks } from '#nebula/lib/toolGroups'
+import { hookIcon } from '#nebula/lib/hookPresentation'
 import { TurnChangeSummary } from '#nebula/components/chat/TurnChangeSummary'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nebula/components/ui/tooltip'
 import type { WorkspaceChange } from '#nebula/lib/api'
-import { Loader2, Copy, Check, Activity, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2 } from 'lucide-react'
-import { Children, isValidElement, memo, useEffect, useRef, useState } from 'react'
+import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2, type LucideIcon } from 'lucide-react'
+import { Children, createElement, isValidElement, memo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { TOOL_ENTRANCE } from '#nebula/lib/toolMotion'
 import ReactMarkdown from 'react-markdown'
@@ -35,7 +37,7 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
   if (message.event === 'compaction') return <CompactionDivider loading={message.streaming} />
   if (message.event === 'terminal' || message.event === 'subagent') {
     const notice = message.blocks.find(block => block.type === 'notice')
-    return notice ? <NoticeRow notice={notice} /> : null
+    return notice ? <NoticeRow notice={notice} event={message.event} /> : null
   }
   if (message.role === 'command') return <CommandBubble message={message} />
   if (message.role === 'event') return <EventBubble message={message} />
@@ -59,21 +61,27 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
           // Assistant: render blocks in order
           <div className="flex w-full min-w-0 max-w-full flex-col gap-2 text-sm leading-7 text-white/80">
             <AnimatePresence initial={!reduceMotion}>
-              {message.blocks.map((block, i) => (
-                <motion.div
-                  key={i}
-                  data-tool-entry={block.type === 'tool_call' ? '' : undefined}
-                  initial={reduceMotion ? false : { opacity: 0, filter: block.type === 'tool_call' ? `blur(${TOOL_ENTRANCE.blur}px)` : 'blur(0px)' }}
-                  animate={{ opacity: 1, filter: 'blur(0px)' }}
-                  transition={{ duration: reduceMotion ? 0 : block.type === 'tool_call' ? TOOL_ENTRANCE.duration : 0.25, ease: 'easeOut' }}
-                  className={cn(
-                    'min-w-0 max-w-full',
-                    block.type === 'tool_call' && message.blocks[i - 1]?.type === 'tool_call' && '-mt-2',
-                  )}
-                >
-                  <Block block={block} streaming={message.streaming && i === message.blocks.length - 1} />
-                </motion.div>
-              ))}
+              {groupToolBlocks(message.blocks, isLatestAssistant || Boolean(message.streaming)).map((item, i, items) => {
+                const tool = item.type === 'group' || item.block.type === 'tool_call'
+                const previous = items[i - 1]
+                const afterTool = previous && (previous.type === 'group' || previous.block.type === 'tool_call')
+                return (
+                  <motion.div
+                    key={item.index}
+                    data-tool-entry={tool ? '' : undefined}
+                    initial={reduceMotion ? false : { opacity: 0, filter: tool ? `blur(${TOOL_ENTRANCE.blur}px)` : 'blur(0px)' }}
+                    animate={{ opacity: 1, filter: 'blur(0px)' }}
+                    transition={{ duration: reduceMotion ? 0 : tool ? TOOL_ENTRANCE.duration : 0.25, ease: 'easeOut' }}
+                    className={cn('min-w-0 max-w-full', tool && afterTool && '-mt-2')}
+                  >
+                    {item.type === 'group'
+                      ? item.live
+                        ? <LiveToolGroup kind={item.kind} blocks={item.blocks} />
+                        : <ToolGroupRow kind={item.kind} blocks={item.blocks} />
+                      : <Block block={item.block} streaming={message.streaming && item.index === message.blocks.length - 1} />}
+                  </motion.div>
+                )
+              })}
             </AnimatePresence>
             {message.streaming && message.blocks.length === 0 && <BlinkCursor />}
           </div>
@@ -281,53 +289,84 @@ function FeedbackButton({
   )
 }
 
-// ── Event bubble (hook-triggered turns) ──────────────────────────────────────
+// ── Hooks ────────────────────────────────────────────────────────────────────
+
+/**
+ * A hook, shown like a tool row: an icon for what started it, its title, and
+ * a chevron. Opening it shows what it told the agent, in full.
+ */
+function HookRow({ icon, title, failed = false, status, children }: {
+  icon: LucideIcon
+  title: string
+  failed?: boolean
+  status?: ReactNode
+  children?: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const expandable = Boolean(children)
+  return (
+    <div data-hook-row className="w-full min-w-0 max-w-full text-sm leading-7">
+      <button
+        type="button"
+        onClick={() => expandable && setOpen(current => !current)}
+        aria-expanded={expandable ? open : undefined}
+        className={cn(
+          'group/hook inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg py-1 text-left outline-none focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1',
+          !expandable && 'cursor-default',
+        )}
+      >
+        {createElement(icon, {
+          size: 14,
+          'aria-hidden': true,
+          className: cn('shrink-0', failed ? 'text-[var(--color-status-danger)]' : 'text-[var(--color-text-subtle)]'),
+        })}
+        <span className={cn(
+          'min-w-0 truncate text-sm transition-colors',
+          failed ? 'text-[var(--color-status-danger)]' : 'text-[var(--color-text-muted)] group-hover/hook:text-[var(--color-text-primary)]',
+        )}>
+          {title}
+        </span>
+        {status}
+        {expandable && (open
+          ? <ChevronDown size={13} className="shrink-0 text-[var(--color-text-subtle)]" />
+          : <ChevronRight size={13} className="shrink-0 text-[var(--color-text-subtle)] opacity-0 group-hover/hook:opacity-100 group-focus-visible/hook:opacity-100" />)}
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="hook-content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ height: { duration: 0.24, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 0.16 } }}
+            className="min-w-0 max-w-full overflow-hidden"
+          >
+            <div data-hook-input className="ml-[6px] mt-1 flex min-w-0 max-w-full flex-col gap-2 border-l border-[var(--color-border-subtle)] pl-4 text-sm leading-7 text-[var(--color-text-muted)]">
+              {children}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  )
+}
 
 function EventBubble({ message }: { message: ChatMessage }) {
-  const reduceMotion = useReducedMotion()
+  const title = message.hook || 'Hook'
+  const status = message.queued
+    ? <span className="text-xs text-[var(--color-text-subtle)]">Queued</span>
+    : message.streaming ? <Loader2 size={11} className="animate-spin text-[var(--color-text-subtle)]" /> : null
+  const body = message.blocks.length > 0 || message.stopped
+    ? <>
+        {message.trigger && <span className="text-xs text-[var(--color-text-subtle)]">{message.trigger}</span>}
+        {message.blocks.map((block, i) => <div key={i} className="min-w-0 max-w-full"><Block block={block} /></div>)}
+        {message.stopped && <span className="text-xs italic text-[var(--color-text-subtle)]">Stopped — partial response saved</span>}
+      </>
+    : null
   return (
-    <div className="flex flex-col gap-3 w-full">
-      <div className="flex items-center gap-2">
-        <div className="flex min-w-0 items-center gap-2 py-1">
-          <Activity size={13} className="shrink-0 text-white/50" />
-          <span className="text-[12px] font-medium text-white/70">{message.hook || 'Hook'}</span>
-          {message.trigger && (
-            <span className="truncate text-[11px] text-white/45">· {message.trigger}</span>
-          )}
-          {message.queued
-            ? <span className="text-[11px] text-white/40">Queued</span>
-            : message.streaming && <Loader2 size={9} className="text-white/30 animate-spin" />}
-        </div>
-        <div className="flex-1 h-px bg-white/[0.06]" />
-      </div>
-
-      {(message.blocks.length > 0 || message.streaming) && (
-        // What the hook told the agent, in gray; the reply follows as a normal message.
-        <div data-hook-input className="flex min-w-0 max-w-full flex-col gap-2 border-l border-white/[0.06] pl-4 text-[13px] leading-6 text-[var(--color-text-muted)]">
-          <AnimatePresence initial={!reduceMotion}>
-            {message.blocks.map((block, i) => (
-              <motion.div
-                key={i}
-                data-tool-entry={block.type === 'tool_call' ? '' : undefined}
-                initial={reduceMotion ? false : { opacity: 0, filter: block.type === 'tool_call' ? `blur(${TOOL_ENTRANCE.blur}px)` : 'blur(0px)' }}
-                animate={{ opacity: 1, filter: 'blur(0px)' }}
-                transition={{ duration: reduceMotion ? 0 : block.type === 'tool_call' ? TOOL_ENTRANCE.duration : 0.25, ease: 'easeOut' }}
-                className={cn(
-                  'min-w-0 max-w-full',
-                  block.type === 'tool_call' && message.blocks[i - 1]?.type === 'tool_call' && '-mt-2',
-                )}
-              >
-                <Block block={block} />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-            {message.streaming && !message.queued && message.blocks.length === 0 && <BlinkCursor />}
-            {message.stopped && (
-              <span className="text-[11px] text-white/35 italic">Stopped — partial response saved</span>
-            )}
-          </div>
-      )}
-    </div>
+    <HookRow icon={hookIcon({ source: message.trigger, hook: message.hook })} title={title} status={status}>
+      {body}
+    </HookRow>
   )
 }
 
@@ -348,22 +387,15 @@ function Block({ block, streaming = false }: { block: ContentBlock; streaming?: 
  * the hook header with its headline, then in gray what Nebula told the agent.
  * The agent's reply follows as a normal message.
  */
-function NoticeRow({ notice }: { notice: Extract<ContentBlock, { type: 'notice' }> }) {
+function NoticeRow({ notice, event }: { notice: Extract<ContentBlock, { type: 'notice' }>; event?: string }) {
   const newline = notice.content.indexOf('\n')
   const headline = newline < 0 ? notice.content : notice.content.slice(0, newline)
   const input = newline < 0 ? '' : notice.content.slice(newline).trim()
   return (
-    <div className="flex w-full min-w-0 flex-col gap-2" role="status" title={notice.content}>
-      <div className="flex min-w-0 items-center gap-2 py-1">
-        <Activity size={13} className={cn('shrink-0', notice.ok ? 'text-white/50' : 'text-[var(--color-status-danger)]')} />
-        <span className="min-w-0 truncate text-[12px] font-medium text-white/70">{headline}</span>
-        <div className="h-px flex-1 bg-white/[0.06]" />
-      </div>
-      {input && (
-        <pre data-notice-input className="line-clamp-5 whitespace-pre-wrap break-words border-l border-white/[0.06] pl-4 font-sans text-[13px] leading-6 text-[var(--color-text-muted)]">
-          {input}
-        </pre>
-      )}
+    <div role="status" className="w-full min-w-0">
+      <HookRow icon={hookIcon({ event: event ?? notice.event })} title={headline} failed={!notice.ok}>
+        {input && <div data-notice-input className="whitespace-pre-wrap break-words">{input}</div>}
+      </HookRow>
     </div>
   )
 }

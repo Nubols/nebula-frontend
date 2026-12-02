@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { onAppResume } from '#nebula/runtime/appResume'
 import {
   fetchChats,
   deleteChat,
@@ -40,6 +41,8 @@ export function useChats() {
   }, [])
 
   useEffect(() => { refresh() }, [refresh])
+  // Titles and chats may have changed while the app was suspended.
+  useEffect(() => onAppResume(() => { void refresh() }), [refresh])
 
   useEffect(() => {
     const stop = streamRunStatus((event) => {

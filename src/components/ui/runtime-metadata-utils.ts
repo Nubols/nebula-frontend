@@ -37,3 +37,9 @@ export function filterModels(models: ModelInfo[], query: string): ModelInfo[] {
     return terms.every(term => haystack.includes(term))
   })
 }
+
+export function securityModeLabel(mode: string) {
+  if (mode === 'sandbox') return 'Sandbox'
+  if (mode === 'full') return 'Full access'
+  return 'Default'
+}

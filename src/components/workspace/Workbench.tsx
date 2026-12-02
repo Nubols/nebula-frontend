@@ -112,8 +112,8 @@ function SystemPromptView({ chatName }: { chatName: string }) {
   return (
     <ScrollArea className="min-h-0 flex-1" viewportClassName="!overflow-x-auto">
       <NumberedCodeContent content={payload.system_prompt} language="markdown" />
-      <section className="border-t border-[var(--color-border-subtle)] px-6 py-4">
-        <SectionLabel>Available tools</SectionLabel>
+      {/* The tools follow the prompt, laid out the same, after a dividing line. */}
+      <section className="border-t border-[var(--color-border-subtle)]">
         <NumberedCodeContent content={JSON.stringify(payload.tools, null, 2)} language="json" />
       </section>
     </ScrollArea>
@@ -992,6 +992,3 @@ function WorkbenchError({ error }: { error: string }) {
   return <div role="alert" className="m-auto max-w-lg px-6 py-8 text-center text-sm text-[var(--color-status-danger)]">{error}</div>
 }
 
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-text-faint)]">{children}</h2>
-}

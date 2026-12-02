@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronRight } from 'lucide-react'
 import { cn } from '#nebula/lib/utils'
 import { floatingSurfaceVariants } from './floating-variants'
 
 export interface HoverMenuItem {
   label: string
   icon?: ReactNode
-  /** Runs on click; items with a submenu or panel open it instead. */
+  /** Runs on click. An item with a panel and onSelect shows the panel on
+   *  hover and selects on click; without onSelect, click opens the flyout. */
   onSelect?: () => void
+  /** The current choice: marked with a check. */
+  active?: boolean
   disabled?: boolean
   tone?: 'default' | 'danger'
   /** Shown to the right on hover: more items… */
@@ -27,10 +30,12 @@ const CLOSE_DELAY_MS = 180
  * desktop app menus. Flyouts can nest. `onDone` runs after an action so the
  * owner can close the whole menu.
  */
-export function HoverMenu({ items, onDone, className }: {
+export function HoverMenu({ items, onDone, className, flyoutAlign = 'top' }: {
   items: HoverMenuItem[]
   onDone: () => void
   className?: string
+  /** 'bottom' lines a flyout's bottom up with its item, for menus that open upward. */
+  flyoutAlign?: 'top' | 'bottom'
 }) {
   const [open, setOpen] = useState<number | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -56,7 +61,7 @@ export function HoverMenu({ items, onDone, className }: {
               aria-expanded={flyout ? expanded : undefined}
               disabled={item.disabled}
               onClick={() => {
-                if (flyout) { show(expanded ? null : index); return }
+                if (flyout && !item.onSelect) { show(expanded ? null : index); return }
                 item.onSelect?.()
                 onDone()
               }}
@@ -77,19 +82,40 @@ export function HoverMenu({ items, onDone, className }: {
               {item.icon && <span className="flex size-5 shrink-0 items-center justify-center text-[var(--color-text-muted)]">{item.icon}</span>}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.detail && <span className="shrink-0 text-[11px] text-[var(--color-text-disabled)]">{item.detail}</span>}
+              {item.active && <Check size={13} aria-label="Current" className="shrink-0 text-[var(--color-text-secondary)]" />}
               {flyout && <ChevronRight size={13} className="shrink-0 text-[var(--color-text-disabled)]" />}
             </button>
             {flyout && expanded && (
-              <div
-                className={cn(floatingSurfaceVariants({ kind: 'popover' }), 'absolute left-full top-0 ml-2 w-max min-w-48 max-w-80')}
-                onPointerEnter={() => show(index)}
-              >
-                {item.panel ?? <HoverMenu items={item.submenu ?? []} onDone={onDone} />}
-              </div>
+              <Flyout align={flyoutAlign} onPointerEnter={() => show(index)}>
+                {item.panel ?? <HoverMenu items={item.submenu ?? []} onDone={onDone} flyoutAlign={flyoutAlign} />}
+              </Flyout>
             )}
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** Opens to the right of its item, or to the left when the window has no room. */
+function Flyout({ align, onPointerEnter, children }: { align: 'top' | 'bottom'; onPointerEnter: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [side, setSide] = useState<'right' | 'left'>('right')
+  useLayoutEffect(() => {
+    const box = ref.current?.getBoundingClientRect()
+    if (box && box.right > window.innerWidth - 8) setSide('left')
+  }, [])
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        floatingSurfaceVariants({ kind: 'popover' }), 'absolute w-max min-w-48 max-w-80',
+        side === 'right' ? 'left-full ml-2' : 'right-full mr-2',
+        align === 'bottom' ? 'bottom-0' : 'top-0',
+      )}
+      onPointerEnter={onPointerEnter}
+    >
+      {children}
     </div>
   )
 }

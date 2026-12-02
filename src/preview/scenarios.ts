@@ -24,6 +24,7 @@ export const workspacePreviewScenarios: WorkspacePreviewScenario[] = [
   { value: 'dialog', label: 'Delete session confirmation' },
   { value: 'events', label: 'Chat events' },
   { value: 'approval', label: 'Tool approval' },
+  { value: 'activity', label: 'Tool and hook activity' },
 ]
 
 export function workspacePreviewScenario(value: string | null): WorkspacePreviewScenario {

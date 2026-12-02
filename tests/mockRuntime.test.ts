@@ -68,6 +68,7 @@ test('mock runtime exposes every deterministic frontend preview state', async ()
     'dialog',
     'events',
     'approval',
+    'activity',
   ])
 
   expect(createMockRuntimePreview('session').workspaceProps).toMatchObject({
@@ -116,6 +117,7 @@ test('baseline manifest covers required workspace states and responsive widths',
     'delete-dialog',
     'chat-events',
     'tool-approval',
+    'tool-activity',
     'narrow-workspace',
     'mobile-workspace',
   ])
