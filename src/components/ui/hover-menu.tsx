@@ -74,8 +74,8 @@ export function HoverMenu({ items, onDone, className, flyoutAlign = 'top' }: {
                 item.tone === 'danger'
                   ? 'text-[var(--color-status-danger)] hover:bg-[var(--color-status-danger-surface-muted)] hover:text-[var(--color-status-danger-strong)]'
                   : cn(
-                    'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)] focus-visible:bg-[var(--color-surface-hover)]',
-                    expanded && 'bg-[var(--color-surface-hover)] text-[var(--color-text-primary)]',
+                    'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-menu-hover)] hover:text-[var(--color-text-primary)] focus-visible:bg-[var(--color-surface-menu-hover)]',
+                    expanded && 'bg-[var(--color-surface-menu-hover)] text-[var(--color-text-primary)]',
                   ),
               )}
             >

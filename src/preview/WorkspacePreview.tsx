@@ -2,9 +2,18 @@ import { RuntimeUnavailable } from '../components/workspace/RuntimeUnavailable'
 import RuntimeWorkspace from '../components/workspace/WorkspaceApp'
 import { createMockRuntimePreview, isMockRuntimePreviewMode } from '../runtime/mockRuntime'
 import { workspacePreviewScenario } from './scenarios'
+import { Building2, Gauge, LogOut } from 'lucide-react'
+import type { RuntimeIdentityMenuItem } from '../components/workspace/WorkspaceApp'
 
 const scenario = workspacePreviewScenario(new URLSearchParams(window.location.search).get('preview'))
 const preview = createMockRuntimePreview(isMockRuntimePreviewMode(scenario.value) ? scenario.value : 'workspace')
+
+// An account menu like a hosted product passes in, with a usage flyout.
+const identityMenuItems: RuntimeIdentityMenuItem[] = [
+  { label: 'Usage', icon: <Gauge size={14} />, submenu: [{ label: 'OpenCode Go', onSelect: () => {} }] },
+  { label: 'Add organization', icon: <Building2 size={14} />, onSelect: () => {}, separated: true },
+  { label: 'Log out', icon: <LogOut size={14} />, onSelect: () => {}, tone: 'danger' },
+]
 
 // Sends a message through the real composer; the mock answers with a timed turn.
 function ReplayButton() {
@@ -35,7 +44,8 @@ export default function WorkspacePreview() {
       transport={preview.transport}
       {...preview.workspaceProps}
       initialSettingsSection={scenario.settingsSection}
+      {...(scenario.value === 'streaming' ? { identityLabel: 'Alex Morgan · Personal', identityInitial: 'A', identityMenuItems } : {})}
     />
-    {scenario.value === 'activity' && <ReplayButton />}
+    {(scenario.value === 'activity' || scenario.value === 'streaming') && <ReplayButton />}
   </>
 }

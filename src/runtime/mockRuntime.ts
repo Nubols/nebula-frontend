@@ -30,6 +30,7 @@ export const mockRuntimePreviewModes = [
   'events',
   'approval',
   'activity',
+  'streaming',
 ] as const
 
 export type MockRuntimePreviewMode = typeof mockRuntimePreviewModes[number]
@@ -80,6 +81,19 @@ const chats: ChatSession[] = [
     cwd: '/workspace/nubols-frontend',
     workspace_root: '/workspace',
     has_hooks: true,
+  },
+  // Subagents follow their parent in tree order, as the runtime lists them.
+  {
+    name: 'sub-global-config', display_name: 'Own the /config global settings', agent: 'Default', kind: 'subagent',
+    parent_chat: previewChat, depth: 1, last_child: false, cwd: '/workspace/nubols-frontend', workspace_root: '/workspace',
+  },
+  {
+    name: 'sub-usage-view', display_name: 'Redesign the usage card', agent: 'Frontend', kind: 'subagent',
+    parent_chat: previewChat, depth: 1, last_child: true, cwd: '/workspace/nubols-frontend', workspace_root: '/workspace',
+  },
+  {
+    name: 'sub-usage-review', display_name: 'Review chart contrast', agent: 'Default', kind: 'subagent',
+    parent_chat: 'sub-usage-view', depth: 2, last_child: true, cwd: '/workspace/nubols-frontend', workspace_root: '/workspace',
   },
   {
     name: 'preview-runtime-api',
@@ -375,6 +389,70 @@ function replayTurn(): (SSEEvent | { delay: number } | { save: Message[] })[] {
   return steps
 }
 
+// The streaming preview: a session long enough to scroll, two /usage results,
+// and a turn that thinks, reads two files and then streams its answer in
+// uneven chunks, the way providers deliver text.
+function usageDays(days: number, costs = false): Message {
+  const today = new Date()
+  const daily = Array.from({ length: days }, (_, index) => {
+    const date = new Date(today)
+    date.setDate(today.getDate() - (days - 1 - index))
+    const active = index >= days - 3 || index % 4 === 1
+    const scale = active ? (0.35 + ((index * 37) % 11) / 11) * (index === days - 1 ? 1.6 : 1) : 0
+    const tokens = Math.round(4_800_000 * scale)
+    const cached = Math.round(tokens * 0.46)
+    const output = Math.round(tokens * 0.004)
+    const requests = active ? 40 + ((index * 13) % 90) : 0
+    const unknown = index === days - 2 ? 3 : 0
+    return {
+      date: date.toISOString().slice(0, 10), requests, measured_requests: requests - unknown,
+      tokens, input: tokens - output, output, cached,
+      estimated_api_cost: Math.round(tokens / 1_000_000 * 2.1 * 100) / 100,
+      priced_requests: active ? requests - unknown - 5 : 0, unknown_pricing_requests: unknown,
+      subscription_requests: active ? 5 : 0, missing_usage_requests: unknown,
+    }
+  })
+  return { role: 'command', command: 'usage', content: '', format: 'usage', data: { days, costs, currency: 'USD', daily } }
+}
+
+const streamingMessages: Message[] = [
+  ...messages,
+  { role: 'user', content: '/usage', command: 'usage', command_input: true },
+  usageDays(7),
+  { role: 'user', content: '/usage 30d', command: 'usage', command_input: true },
+  usageDays(30),
+  { role: 'user', content: '/usage 300d', command: 'usage', command_input: true },
+  usageDays(300),
+]
+
+function streamingTurn(): (SSEEvent | { delay: number } | { save: Message[] })[] {
+  const first = read('nubols-frontend/src/components/chat/MessageBubble.tsx')
+  const second = read('nubols-frontend/src/components/chat/MessageList.tsx')
+  const answer = [
+    'Both files', ' agree on', ' the cause.', ' The text block', ' re-renders its', ' Markdown every', ' 50 ms,',
+    ' so each new chunk appears at once instead of easing in. When a provider sends a large chunk, the whole sentence lands in a single frame, which is what makes long answers feel jumpy.',
+    '\n\nThe fix', ' keeps the', ' Markdown parse', ' but reveals', ' words at', ' a steady', ' pace,', ' each one', ' fading in.',
+    ' Large chunks are spread over a few frames so they still read word by word, and the pace catches up when the backlog grows.',
+  ]
+  return [
+    { delay: 1800 },
+    { type: 'tool_call', id: first.id, name: first.name, args: first.args },
+    { delay: 450 },
+    { type: 'tool_result', id: first.id, name: first.name, result: first.result },
+    { delay: 350 },
+    { type: 'tool_call', id: second.id, name: second.name, args: second.args },
+    { delay: 1200 },
+    { type: 'tool_result', id: second.id, name: second.name, result: second.result },
+    { delay: 700 },
+    ...answer.flatMap((content, index) => [{ type: 'text', content } as SSEEvent, { delay: index === 7 || index === 18 ? 420 : 70 }]),
+    { save: [
+      { role: 'user', content: 'Replay a live turn' },
+      { role: 'assistant', content: '', tool_calls: [first, second] },
+      { role: 'assistant', content: answer.join('') },
+    ] },
+  ]
+}
+
 function json(data: unknown, init?: ResponseInit): Response {
   return Response.json(data, init)
 }
@@ -485,7 +563,7 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
     if (chatMatch && method === 'GET') {
       return json({
         messages: decodeURIComponent(chatMatch[1]) === previewChat
-          ? (mode === 'events' ? eventMessages : mode === 'activity' ? activityMessages : messages)
+          ? (mode === 'events' ? eventMessages : mode === 'activity' ? activityMessages : mode === 'streaming' ? streamingMessages : messages)
           : [],
       })
     }
@@ -516,12 +594,12 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
       return createSubscription(() => {})
     }
 
-    if (mode === 'activity') {
+    if (mode === 'activity' || mode === 'streaming') {
       const timers: ReturnType<typeof setTimeout>[] = []
       let at = 0
-      for (const step of replayTurn()) {
+      for (const step of mode === 'streaming' ? streamingTurn() : replayTurn()) {
         if ('delay' in step) { at += step.delay; continue }
-        if ('save' in step) { timers.push(setTimeout(() => activityMessages.push(...step.save), at)); continue }
+        if ('save' in step) { timers.push(setTimeout(() => (mode === 'streaming' ? streamingMessages : activityMessages).push(...step.save), at)); continue }
         timers.push(setTimeout(() => options.onEvent(step as T), at))
       }
       timers.push(setTimeout(() => options.onDone?.(), at + 50))
@@ -564,7 +642,7 @@ export function createMockRuntimePreview(mode: MockRuntimePreviewMode): MockRunt
         : mode === 'settings'
           ? 'agents'
           : mode === 'capabilities' ? 'connections' : 'sessions',
-      initialChat: mode === 'session' || mode === 'events' || mode === 'approval' || mode === 'activity' ? previewChat : null,
+      initialChat: mode === 'session' || mode === 'events' || mode === 'approval' || mode === 'activity' || mode === 'streaming' ? previewChat : null,
       initialAgentBuilder: mode === 'settings',
       initialDeleteChat: mode === 'dialog' ? previewChat : null,
     },

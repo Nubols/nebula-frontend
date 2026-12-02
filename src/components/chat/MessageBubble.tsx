@@ -1,16 +1,17 @@
 import { ConfigurationSnapshot, UsageSnapshot } from './RuntimeCommandSnapshot'
 import { cn } from '#nubols/lib/utils'
 import { type ChatMessage, type ContentBlock } from '#nubols/hooks/useChat'
-import { LiveToolGroup, ToolCallCard, ToolGroupRow } from '#nubols/components/chat/ToolCallCard'
+import { LiveToolGroup, ToolCallCard } from '#nubols/components/chat/ToolCallCard'
 import { groupToolBlocks } from '#nubols/lib/toolGroups'
 import { hookIcon } from '#nubols/lib/hookPresentation'
 import { TurnChangeSummary } from '#nubols/components/chat/TurnChangeSummary'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
 import type { WorkspaceChange } from '#nubols/lib/api'
 import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2, type LucideIcon } from 'lucide-react'
-import { Children, createElement, isValidElement, memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, createElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
+import { advanceReveal, rehypeWordFade, WORD_FADE_MS, wordEnds } from '#nubols/lib/streamReveal'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -42,6 +43,9 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
   if (message.role === 'command') return <CommandBubble message={message} />
   if (message.role === 'event') return <EventBubble message={message} />
   const isUser = message.role === 'user'
+  // A text block that has not received any text yet takes no row (and no gap).
+  const renderItems = isUser ? [] : groupToolBlocks(message.blocks, isLatestAssistant || Boolean(message.streaming))
+    .filter(item => item.type === 'group' || item.block.type !== 'text' || item.block.content.trim())
   const copyContent = message.blocks
     .filter((block): block is Extract<ContentBlock, { type: 'text' }> => block.type === 'text')
     .map(block => block.content)
@@ -59,9 +63,12 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
             : <UserMessageContent chat={chatName} content={copyContent} />
         ) : (
           // Assistant: render blocks in order
-          <div className="flex w-full min-w-0 max-w-full flex-col gap-2 text-sm leading-7 text-white/80">
-            <AnimatePresence initial={!reduceMotion}>
-              {groupToolBlocks(message.blocks, isLatestAssistant || Boolean(message.streaming)).map((item, i, items) => {
+          // popLayout: a row that leaves (the thinking indicator, a finished
+          // current call) fades out without holding its space, so what
+          // replaces it takes its line at once.
+          <div className="relative flex w-full min-w-0 max-w-full flex-col gap-2 text-sm leading-7 text-white/80">
+            <AnimatePresence initial={!reduceMotion} mode="popLayout">
+              {renderItems.map((item, i, items) => {
                 const tool = item.type === 'group' || item.block.type === 'tool_call'
                 const previous = items[i - 1]
                 const afterTool = previous && (previous.type === 'group' || previous.block.type === 'tool_call')
@@ -69,21 +76,34 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
                   <motion.div
                     key={item.index}
                     data-tool-entry={tool ? '' : undefined}
-                    initial={reduceMotion ? false : { opacity: 0, filter: tool ? `blur(${TOOL_ENTRANCE.blur}px)` : 'blur(0px)' }}
+                    // Streamed text fades in word by word; its container does not fade as well.
+                    initial={reduceMotion || !tool ? false : { opacity: 0, filter: `blur(${TOOL_ENTRANCE.blur}px)` }}
                     animate={{ opacity: 1, filter: 'blur(0px)' }}
-                    transition={{ duration: reduceMotion ? 0 : tool ? TOOL_ENTRANCE.duration : 0.25, ease: 'easeOut' }}
-                    className={cn('min-w-0 max-w-full', tool && afterTool && '-mt-2')}
+                    exit={{ opacity: 0, transition: { duration: 0.14, ease: 'easeOut' } }}
+                    transition={{ duration: reduceMotion ? 0 : TOOL_ENTRANCE.duration, ease: 'easeOut' }}
+                    // Text after a tool row sits on the line a next row would use and
+                    // is at least a row tall, so replacing that row never shifts the chat.
+                    className={cn('min-w-0 max-w-full', afterTool && (tool ? '-mt-2' : '-mt-1 min-h-[34px]'))}
                   >
                     {item.type === 'group'
-                      ? item.live
-                        ? <LiveToolGroup kind={item.kind} blocks={item.blocks} />
-                        : <ToolGroupRow kind={item.kind} blocks={item.blocks} />
+                      ? <LiveToolGroup kind={item.kind} blocks={item.blocks} live={item.live} />
                       : <Block block={item.block} streaming={message.streaming && item.index === message.blocks.length - 1} />}
                   </motion.div>
                 )
               })}
+              {message.streaming && renderItems.length === 0 && (
+                <motion.div
+                  key="thinking"
+                  initial={reduceMotion ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.18, ease: 'easeOut' } }}
+                  transition={{ duration: 0.3, ease: 'easeOut' }}
+                  className="min-w-0 max-w-full"
+                >
+                  <ThinkingIndicator />
+                </motion.div>
+              )}
             </AnimatePresence>
-            {message.streaming && message.blocks.length === 0 && <BlinkCursor />}
           </div>
         )}
         {!isUser && turnChanges && (
@@ -531,36 +551,85 @@ const mdComponents: React.ComponentProps<typeof ReactMarkdown>['components'] = {
   ),
 }
 
-function TextBlock({ content, streaming }: { content: string; streaming: boolean }) {
-  const [visibleContent, setVisibleContent] = useState(content)
-  const latestContent = useRef(content)
-  const timer = useRef<number | null>(null)
+/** Markdown is re-rendered at most this often while words are revealed. */
+const REVEAL_COMMIT_MS = 32
 
-  if (!streaming && visibleContent !== content) setVisibleContent(content)
+/**
+ * Text that arrives while streaming is revealed word by word, each word fading
+ * in (see streamReveal). Text that is already complete when it mounts, such
+ * as history, shows at once.
+ */
+function TextBlock({ content, streaming }: { content: string; streaming: boolean }) {
+  const reduceMotion = useReducedMotion()
+  const [reveals] = useState(streaming)
+  const active = reveals && !reduceMotion
+  // The first word shows in the same frame as the block, so the block never
+  // renders empty (an empty block would briefly shrink the chat).
+  const [view, setView] = useState(() => ({ length: active ? (wordEnds(content)[0] ?? content.length) : content.length, now: performance.now() }))
+  const latest = useRef(content)
+  // A tool row this text replaces fades out in ~140 ms; the first words wait for it.
+  const [notBefore] = useState(() => performance.now() + 150)
+  const progress = useRef(active && content.trim() ? 1 : 0)
+  const shown = useRef(view.length)
+  // When each word first appeared; mutated by the fade plugin, never replaced.
+  const [seen] = useState<number[]>(() => [])
+  const frame = useRef<number | null>(null)
+  const settle = useRef<number | null>(null)
+  const lastTick = useRef<number | null>(null)
+  const lastCommit = useRef(0)
 
   useEffect(() => {
-    latestContent.current = content
-    if (!streaming) {
-      if (timer.current !== null) window.clearTimeout(timer.current)
-      timer.current = null
-    } else if (timer.current === null) {
-      timer.current = window.setTimeout(() => {
-        timer.current = null
-        setVisibleContent(latestContent.current)
-      }, 50)
+    latest.current = content
+    if (!active || frame.current !== null) return
+    if (shown.current >= latest.current.length) return
+    if (settle.current !== null) { window.clearTimeout(settle.current); settle.current = null }
+    const tick = (time: number) => {
+      const elapsed = lastTick.current === null ? 16 : Math.min(64, time - lastTick.current)
+      lastTick.current = time
+      const text = latest.current
+      const next = advanceReveal(text, progress.current, elapsed)
+      progress.current = next.progress
+      const caughtUp = next.length >= text.length
+      if (next.length !== shown.current && (caughtUp || time - lastCommit.current >= REVEAL_COMMIT_MS)) {
+        shown.current = next.length
+        lastCommit.current = time
+        setView({ length: next.length, now: time })
+      }
+      if (caughtUp && shown.current >= text.length) {
+        frame.current = null
+        lastTick.current = null
+        // Once the last fade ends, render plain text so a later re-render cannot replay a fade.
+        settle.current = window.setTimeout(() => {
+          settle.current = null
+          setView({ length: shown.current, now: performance.now() + WORD_FADE_MS })
+        }, WORD_FADE_MS + 40)
+        return
+      }
+      frame.current = window.requestAnimationFrame(tick)
     }
-  }, [content, streaming])
+    frame.current = window.requestAnimationFrame(tick)
+  }, [active, content])
+
   useEffect(() => () => {
-    if (timer.current !== null) window.clearTimeout(timer.current)
+    if (frame.current !== null) window.cancelAnimationFrame(frame.current)
+    if (settle.current !== null) window.clearTimeout(settle.current)
+    frame.current = null
+    settle.current = null
+    lastTick.current = null
   }, [])
 
-  return <MarkdownContent content={streaming ? visibleContent : content} />
+  if (!active) return <MarkdownContent content={content} />
+  return <MarkdownContent content={content.slice(0, view.length)} fadeNow={view.now} fadeNotBefore={notBefore} seen={seen} />
 }
 
-const MarkdownContent = memo(function MarkdownContent({ content }: { content: string }) {
+const MarkdownContent = memo(function MarkdownContent({ content, fadeNow, fadeNotBefore, seen }: { content: string; fadeNow?: number; fadeNotBefore?: number; seen?: number[] }) {
+  const rehypePlugins = useMemo(
+    () => (seen && fadeNow !== undefined ? [rehypeWordFade({ seen, now: fadeNow, notBefore: fadeNotBefore })] : []),
+    [seen, fadeNow, fadeNotBefore],
+  )
   return (
     <div className="min-w-0 max-w-full overflow-x-hidden">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={mdComponents}>
         {content}
       </ReactMarkdown>
     </div>
@@ -636,11 +705,11 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
-function BlinkCursor() {
+/** Before the first word or tool call: the same sheen as a running tool row. */
+function ThinkingIndicator() {
   return (
-    <span
-      className="inline-block w-[2px] h-[14px] bg-white/40 ml-0.5 align-middle"
-      style={{ animation: 'blink 1s step-end infinite' }}
-    />
+    <div role="status" aria-label="Thinking" className="py-0.5 text-sm leading-7">
+      <span className="tool-activity-running">Thinking</span>
+    </div>
   )
 }

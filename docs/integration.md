@@ -31,6 +31,14 @@ If your app also builds Tailwind utilities, add this to a stylesheet inside its 
 
 This keeps your app's base utilities from overriding the package's responsive styles.
 
+On phones, include `viewport-fit=cover` in the page's viewport tag:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+```
+
+The composer and sidebar footer then keep clear of rounded screen corners and the home indicator. Without it, browsers report no safe-area insets.
+
 ## Native features and preferences
 
 `configureRuntimeHostServices` supplies optional file pickers, clipboard images, external-link handling and preference storage. Configure it once before mounting the workspace. Without overrides, the UI uses browser defaults for preferences and links.

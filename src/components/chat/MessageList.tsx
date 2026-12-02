@@ -4,6 +4,7 @@ import { type ChatMessage } from '#nubols/hooks/useChat'
 import { MessageBubble } from './MessageBubble'
 import { cn } from '#nubols/lib/utils'
 import { completedTurnWorkspaceChanges } from '#nubols/lib/turnWorkspaceChanges'
+import { FOLLOW_BOTTOM_EVENT } from './ScrollToBottomButton'
 
 interface Props {
   chatName?: string
@@ -136,20 +137,29 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
       }
     }
 
+    // The scroll-to-bottom button: follow the latest message again.
+    const resumeFollowing = () => {
+      userDetachedRef.current = false
+      pinnedToBottomRef.current = true
+      followBottom()
+    }
+
     updatePinnedState()
+    element.addEventListener(FOLLOW_BOTTOM_EVENT, resumeFollowing)
     element.addEventListener('scroll', updatePinnedState, { passive: true })
     element.addEventListener('wheel', takeUpwardWheelControl, { passive: true })
     element.addEventListener('touchstart', takeScrollControl, { passive: true })
     element.addEventListener('pointerdown', takeScrollControl, { passive: true })
     element.addEventListener('keydown', takeKeyboardControl)
     return () => {
+      element.removeEventListener(FOLLOW_BOTTOM_EVENT, resumeFollowing)
       element.removeEventListener('scroll', updatePinnedState)
       element.removeEventListener('wheel', takeUpwardWheelControl)
       element.removeEventListener('touchstart', takeScrollControl)
       element.removeEventListener('pointerdown', takeScrollControl)
       element.removeEventListener('keydown', takeKeyboardControl)
     }
-  }, [stopFollowing, viewport])
+  }, [followBottom, stopFollowing, viewport])
 
   useLayoutEffect(() => {
     if (reduceMotion) {

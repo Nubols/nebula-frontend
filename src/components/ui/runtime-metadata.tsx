@@ -47,7 +47,7 @@ export function ModelOption({ active, model, provider, title, onClick }: {
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-100',
-        active ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]',
+        active ? 'bg-white/[0.08]' : 'hover:bg-[var(--color-surface-menu-hover)]',
       )}
     >
       <ModelCompanyIcon model={model} provider={provider} />

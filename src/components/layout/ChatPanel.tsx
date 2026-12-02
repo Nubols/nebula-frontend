@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { MessageList } from '#nubols/components/chat/MessageList'
 import { ToolPermissionContext } from '#nubols/lib/toolPermissionContext'
 import { ChatInput } from '#nubols/components/chat/ChatInput'
+import { ScrollToBottomButton } from '#nubols/components/chat/ScrollToBottomButton'
 import { type ChatMessage, type PendingInput } from '#nubols/hooks/useChat'
 import { type AgentInfo, type ModelInfo, type QueueItem, type ReasoningEffort, type ReasoningEffortChoice, type SecurityMode, type SessionInfo } from '#nubols/lib/api'
 import { ShieldAlert, Check, X, ShieldCheck } from 'lucide-react'
@@ -65,6 +66,7 @@ export function ChatPanel({ chatName, messages, loading, streaming, busy = strea
   const showEmptyState = isEmpty && !compactEmpty
   const reduceMotion = useReducedMotion()
   const composerRef = useRef<HTMLDivElement>(null)
+  const viewportRef = useRef<HTMLDivElement>(null)
   const [composerHeight, setComposerHeight] = useState(0)
   const [approvalHeight, setApprovalHeight] = useState(0)
 
@@ -112,7 +114,7 @@ export function ChatPanel({ chatName, messages, loading, streaming, busy = strea
             transition: 'opacity 0.4s ease',
           }}
         >
-          <div data-scroll-viewport className="caption-scroll-viewport model-selector-scrollbar h-full overflow-y-auto overflow-x-hidden">
+          <div ref={viewportRef} data-scroll-viewport className="caption-scroll-viewport model-selector-scrollbar h-full overflow-y-auto overflow-x-hidden">
             <div
               className="relative"
               style={{ minHeight: 'calc(100% - var(--caption-scroll-inset, 0px))', paddingBottom: overlapComposer ? composerHeight + approvalHeight : 0 }}
@@ -200,6 +202,7 @@ export function ChatPanel({ chatName, messages, loading, streaming, busy = strea
             )}
           </AnimatePresence>
 
+          {!showEmptyState && <ScrollToBottomButton viewportRef={viewportRef} working={visibleStreaming || busy} />}
           <ChatInput
             onPriorityPanelHeightChange={setApprovalHeight}
             onSend={onSend}

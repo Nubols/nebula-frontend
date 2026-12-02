@@ -18,8 +18,8 @@ describe('floating controls', () => {
 
   test('shares semantic selected and focus states across menu options', () => {
     expect(menuItemVariants({ selected: true })).toContain('bg-[var(--color-surface-selected)]')
-    expect(menuItemVariants({ selected: false })).toContain('hover:bg-[var(--color-surface-hover)]')
-    expect(menuItemVariants()).toContain('focus-visible:bg-[var(--color-surface-hover)]')
+    expect(menuItemVariants({ selected: false })).toContain('hover:bg-[var(--color-surface-menu-hover)]')
+    expect(menuItemVariants()).toContain('focus-visible:bg-[var(--color-surface-menu-hover)]')
   })
 
   test('aligns select triggers with the approved translucent field treatment', () => {

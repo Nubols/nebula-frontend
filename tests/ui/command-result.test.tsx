@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MessageBubble } from '../../src/components/chat/MessageBubble'
 import { applyUtilityEvent, type ChatMessage } from '../../src/hooks/useChat'
+import { niceMax, usageBuckets } from '../../src/lib/usageBuckets'
 
 test('command results are distinct from assistant prose and render structured context', () => {
   const markup = renderToStaticMarkup(<MessageBubble message={{
@@ -109,21 +110,42 @@ test('command and compaction stream events update one utility result', () => {
 })
 
 test('usage snapshots render measured tokens and honest unknown/subscription costs', () => {
-  const daily = [{ date: '2026-10-08', tokens: 600, input: 500, output: 100, cached: 200,
+  const daily = [{ date: '2026-10-08', requests: 3, tokens: 600, input: 500, output: 100, cached: 200,
     priced_requests: 0, unknown_pricing_requests: 1, subscription_requests: 2,
     missing_usage_requests: 1, estimated_api_cost: 0 }]
-  const render = (costs: boolean) => renderToStaticMarkup(<MessageBubble message={{
+  const markup = renderToStaticMarkup(<MessageBubble message={{
     id: 'usage', role: 'command', command: 'usage', blocks: [],
-    commandResult: { format: 'usage', content: 'Usage snapshot', data: { days: 7, currency: 'USD', costs, daily } },
+    commandResult: { format: 'usage', content: 'Usage snapshot', data: { days: 7, currency: 'USD', costs: false, daily } },
   }} />)
-  const tokens = render(false)
-  expect(tokens).toContain('600 tokens · 500 in · 100 out · 200 cached')
-  expect(tokens).toContain('text-right tabular-nums')
-  const costs = render(true)
-  expect(costs).toContain('Unknown · no priced requests')
-  expect(costs).toContain('Subscription quotas excluded')
-  expect(costs).toContain('Includes requests with unknown usage/pricing')
-  expect(costs).not.toContain('>$0.00<')
+  expect(markup).toContain('Last 7 days · all sessions')
+  expect(markup).toContain('500 in · 100 out')
+  expect(markup).toContain('2 on a subscription')
+  expect(markup).toContain('aria-label="Oct 8: 600"')
+  // No priced requests: the cost is unknown, never a misleading $0.00.
+  expect(markup).toContain('>Unknown<')
+  expect(markup).toContain('No priced requests in this period')
+  expect(markup).toContain('* 1 requests did not report token usage')
+  expect(markup).toContain('Subscription requests are covered by plan quotas, not API cost')
+  expect(markup).not.toContain('>$0.00<')
+})
+
+test('usage buckets fold long ranges into weeks and months with a readable scale', () => {
+  const day = (date: string, tokens: number) => ({ date, tokens, requests: 1 })
+  const span = (days: number) => Array.from({ length: days }, (_, index) => {
+    const date = new Date(Date.UTC(2026, 0, 1 + index))
+    return day(date.toISOString().slice(0, 10), 10)
+  })
+  expect(usageBuckets(span(30))).toHaveLength(30)
+  const weeks = usageBuckets(span(90))
+  expect(weeks.length).toBeGreaterThanOrEqual(13)
+  expect(weeks.length).toBeLessThanOrEqual(14)
+  expect(weeks.reduce((total, bucket) => total + bucket.tokens, 0)).toBe(900)
+  const months = usageBuckets(span(300))
+  expect(months.length).toBeLessThanOrEqual(11)
+  expect(months.reduce((total, bucket) => total + bucket.requests, 0)).toBe(300)
+  expect(niceMax(0)).toBeGreaterThan(0)
+  expect(niceMax(600)).toBe(1000)
+  expect(niceMax(6_877_091)).toBeGreaterThanOrEqual(6_877_091)
 })
 
 test('configuration command snapshots retain effective booleans and limits', () => {

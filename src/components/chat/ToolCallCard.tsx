@@ -591,21 +591,26 @@ function EditGroupContent({ files, lines }: { files: EditedFile[]; lines: Map<st
  * and under it one row for the current call. Rows keep their places as calls
  * arrive and only their labels change; the current row fades in and out.
  */
-export const LiveToolGroup = memo(function LiveToolGroup({ kind, blocks }: { kind: ToolGroupKind; blocks: ToolCallBlockType[] }) {
+export const LiveToolGroup = memo(function LiveToolGroup({ kind, blocks, live = true }: { kind: ToolGroupKind; blocks: ToolCallBlockType[]; live?: boolean }) {
   const { earlier, current } = splitLiveGroup(blocks)
-  const first = earlier.length === 0
-    ? <ToolCallCard toolCall={current} />
-    : singleTarget(earlier) ? <ToolCallCard toolCall={earlier[earlier.length - 1]} /> : <ToolGroupRow kind={kind} blocks={earlier} />
+  // A settled run (the agent wrote text after it) is one summary row. The
+  // group stays mounted when it settles, so the current row can fade out
+  // without leaving its space: the text that follows takes that line.
+  const first = !live
+    ? <ToolGroupRow kind={kind} blocks={blocks} />
+    : earlier.length === 0
+      ? <ToolCallCard toolCall={current} />
+      : singleTarget(earlier) ? <ToolCallCard toolCall={earlier[earlier.length - 1]} /> : <ToolGroupRow kind={kind} blocks={earlier} />
   return (
-    <div data-live-tool-group={kind} className="flex w-full min-w-0 max-w-full flex-col">
+    <div data-live-tool-group={kind} className="relative flex w-full min-w-0 max-w-full flex-col">
       <div className="min-w-0 max-w-full">{first}</div>
-      <AnimatePresence initial={false}>
-        {earlier.length > 0 && (
+      <AnimatePresence initial={false} mode="popLayout">
+        {live && earlier.length > 0 && (
           <motion.div
             key="current"
             initial={{ opacity: 0, filter: `blur(${TOOL_ENTRANCE.blur}px)` }}
             animate={{ opacity: 1, filter: 'blur(0px)' }}
-            exit={{ opacity: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.14, ease: 'easeOut' } }}
             transition={{ duration: TOOL_ENTRANCE.duration, ease: 'easeOut' }}
             className="min-w-0 max-w-full"
           >
