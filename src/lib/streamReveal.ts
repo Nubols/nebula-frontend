@@ -52,12 +52,20 @@ export function scheduleNewWords(timeline: FadeTimeline, total: number, now: num
 
 /**
  * A rehype plugin: words still fading are wrapped in a span whose animation
- * is offset by the word's age (a negative delay), so re-rendering or
- * remounting the Markdown never restarts a fade. Code is left whole.
+ * is offset by the word's age (a negative delay), so re-rendering never
+ * restarts a fade. Code is left whole.
+ *
+ * Within one parent, either every word is wrapped or none is. React keys
+ * these spans by position ("span-0", "span-1", ...), so unwrapping a finished
+ * word in front of newer ones would shift the keys and hand a new word a
+ * span whose fade already ended, making it appear at full opacity. Wrapped
+ * words are only ever appended; a parent goes back to plain text once all
+ * of its words have finished fading.
  */
 export function rehypeWordFade(clock: WordFadeClock) {
   return () => (tree: HastNode) => {
     const now = clock.now ?? performance.now()
+    const { starts } = clock.timeline
     scheduleNewWords(clock.timeline, countWords(tree), now)
     let index = 0
     const visit = (node: HastNode) => {
@@ -66,6 +74,15 @@ export function rehypeWordFade(clock: WordFadeClock) {
         index += countWords(node)
         return
       }
+      // First pass: is any of this parent's own text still fading?
+      let probe = index
+      let fading = false
+      for (const child of node.children) {
+        if (child.type !== 'text') { probe += countWords(child); continue }
+        for (const word of (child as HastText).value.split(/\s+/)) {
+          if (word && now - starts[probe++] < WORD_FADE_MS) fading = true
+        }
+      }
       const children: HastNode[] = []
       for (const child of node.children) {
         if (child.type !== 'text') {
@@ -73,17 +90,21 @@ export function rehypeWordFade(clock: WordFadeClock) {
           children.push(child)
           continue
         }
+        if (!fading) {
+          index += countWords(child)
+          children.push(child)
+          continue
+        }
         let plain = ''
         for (const part of (child as HastText).value.split(/(\s+)/)) {
           if (!part) continue
           if (/^\s+$/.test(part)) { plain += part; continue }
-          const age = now - clock.timeline.starts[index++]
-          if (age >= WORD_FADE_MS) { plain += part; continue }
+          const age = now - starts[index++]
           if (plain) children.push({ type: 'text', value: plain })
           plain = ''
           children.push({
             type: 'element', tagName: 'span',
-            properties: { className: ['stream-word'], style: `animation-delay:${-Math.round(age)}ms` },
+            properties: { className: ['stream-word'], style: `animation-delay:${-Math.round(Math.min(age, WORD_FADE_MS))}ms` },
             children: [{ type: 'text', value: part }],
           })
         }

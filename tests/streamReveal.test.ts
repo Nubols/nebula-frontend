@@ -40,7 +40,13 @@ test('recent words fade from their start, code stays whole', () => {
   expect(paragraph[0].properties?.style).toBe('animation-delay:-100ms')
   expect(paragraph[2].properties?.style).toBe('animation-delay:0ms')
   expect(tree.children[1].children).toEqual([{ type: 'text', value: 'a b' }])
-  // Once a fade is over the word is plain text again.
+  // A finished word next to a fading one keeps its span (at the end of its
+  // fade), so the spans' positional React keys never shift onto new words.
+  const mixed = { type: 'root', children: [{ type: 'text', value: 'old new' }] }
+  rehypeWordFade({ timeline: { starts: [0, 1000], lastArrival: 1000 }, now: 1000 })()(mixed as never)
+  const spans = (mixed.children as { tagName?: string; properties?: { style: string } }[]).filter(child => child.tagName === 'span')
+  expect(spans.map(span => span.properties?.style)).toEqual([`animation-delay:-${WORD_FADE_MS}ms`, 'animation-delay:0ms'])
+  // Once every fade is over the words are plain text again.
   const later = { type: 'root', children: [{ type: 'text', value: 'old new' }] }
   rehypeWordFade({ timeline, now: 100 + CHUNK_SPREAD_MS + WORD_FADE_MS })()(later as never)
   expect(later.children).toEqual([{ type: 'text', value: 'old new' }])
