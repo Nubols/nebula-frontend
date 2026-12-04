@@ -19,6 +19,7 @@ import { ProviderConfigurationContext } from '#nubols/lib/providerConfigurationC
 import { getRuntimeHostServices } from '../../runtime/hostServices'
 import { LocalSettings } from './LocalSettings'
 import { EMPTY_PROFILE, readLocalProfile, saveLocalProfile, type LocalProfile } from '../../lib/localProfile'
+import { readModelCatalogCache, saveModelCatalogCache } from '../../lib/modelCatalogCache'
 import { SettingsShell, type SettingsSection } from '#nubols/components/workspace/SettingsShell'
 import { useChats } from '#nubols/hooks/useChats'
 import { useChat, type ChatMessage } from '#nubols/hooks/useChat'
@@ -189,7 +190,9 @@ export default function WorkspaceApp({
   const [reasoningEffortOverride, setReasoningEffortOverride] = useState<ReasoningEffort | null>(profile.defaultEffort)
   const [sessionModel, setModel]                   = useState(profile.defaultModel)
   const [modelOverride, setModelOverride]   = useState<string | null>(profile.defaultModel || null)
-  const [models, setModels]                 = useState<ModelInfo[]>([])
+  // Until the runtime answers, show the models and default this host saw last.
+  const [cachedCatalog] = useState(() => readModelCatalogCache(preferences))
+  const [models, setModels]                 = useState<ModelInfo[]>(cachedCatalog.models)
   const [connectedProviders, setConnectedProviders] = useState<string[]>([])
   const [agents, setAgents]               = useState<AgentInfo[]>([])
   const [mcps, setMcps]                   = useState<McpInfo[]>([])
@@ -274,7 +277,13 @@ export default function WorkspaceApp({
   const reasoningEffort = !activeChat && reasoningEffortOverride === null
     ? inheritedEffort(agents, selectedAgent) : sessionReasoningEffort
   const model = !activeChat && modelOverride === null
-    ? inheritedModel(agents, selectedAgent) : sessionModel
+    ? inheritedModel(agents, selectedAgent) || (agents.length ? '' : cachedCatalog.defaultModel) : sessionModel
+
+  // Remember the loaded catalog and the Default agent's model for the next start.
+  const loadedDefaultModel = agents.length ? inheritedModel(agents, 'Default') : ''
+  useEffect(() => {
+    if (models.length && loadedDefaultModel) saveModelCatalogCache(preferences, { models, defaultModel: loadedDefaultModel })
+  }, [models, loadedDefaultModel, preferences])
   const securityMode = !activeChat && securityModeOverride === null
     ? inheritedSecurityMode(agents, selectedAgent) : sessionSecurityMode
 

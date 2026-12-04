@@ -31,7 +31,9 @@ export function UsageSnapshot({ data }: Props) {
   const daily = useMemo(() => Array.isArray(data.daily) ? data.daily as Record<string, unknown>[] : [], [data.daily])
   const currency = String(data.currency ?? 'USD')
   const sum = (key: string) => daily.reduce((total, day) => total + n(day[key]), 0)
-  const priced = sum('priced_requests') > 0
+  const planCost = sum('plan_api_cost')
+  // Plan requests priced at API list rates count as estimated cost too.
+  const priced = sum('priced_requests') + sum('plan_priced_requests') > 0
   const [metric, setMetric] = useState<UsageMetric>(data.costs === true && priced ? 'cost' : 'tokens')
   const [showTable, setShowTable] = useState(false)
   const [hovered, setHovered] = useState<number | null>(null)
@@ -41,7 +43,9 @@ export function UsageSnapshot({ data }: Props) {
   const money = (amount: number, compactValue = false) => new Intl.NumberFormat('en-US', {
     style: 'currency', currency, ...(compactValue ? { notation: 'compact' as const, maximumFractionDigits: 1 } : { maximumFractionDigits: amount < 10 ? 2 : 0 }),
   }).format(amount)
-  const value = (bucket: UsageBucket) => metric === 'cost' ? bucket.cost : bucket.tokens
+  const bucketCost = (bucket: UsageBucket) => bucket.cost + bucket.planCost
+  const costText = (bucket: UsageBucket, unknown: string) => bucket.pricedRequests + bucket.planPriced > 0 ? money(bucketCost(bucket)) : bucket.requests > 0 ? unknown : money(0)
+  const value = (bucket: UsageBucket) => metric === 'cost' ? bucketCost(bucket) : bucket.tokens
   const format = (amount: number, axis = false) => metric === 'cost' ? money(amount, axis) : axis ? compact.format(amount) : amount.toLocaleString()
   const peakIndex = buckets.reduce((best, bucket, index) => value(bucket) > value(buckets[best] ?? bucket) ? index : best, 0)
   const top = niceMax(Math.max(0, ...buckets.map(value)))
@@ -77,7 +81,8 @@ export function UsageSnapshot({ data }: Props) {
 
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
       <UsageStat label="Tokens" value={compact.format(tokens)} detail={`${compact.format(input)} in · ${compact.format(sum('output'))} out`} />
-      <UsageStat label="Estimated cost" value={priced ? money(sum('estimated_api_cost')) : 'Unknown'} detail={priced ? `${sum('priced_requests').toLocaleString()} priced requests` : 'No priced requests'} />
+      <UsageStat label="Estimated cost" value={priced ? money(sum('estimated_api_cost') + planCost) : 'Unknown'}
+        detail={!priced ? 'No priced requests' : planCost > 0 ? `${money(planCost)} of plan usage at API prices` : `${sum('priced_requests').toLocaleString()} priced requests`} />
       <UsageStat label="Requests" value={sum('requests').toLocaleString()} detail={subscription > 0 ? `${subscription.toLocaleString()} on a subscription` : 'All API-billed'} />
       <UsageStat label="Cached input" value={`${cachedShare}%`} detail={`${compact.format(sum('cached'))} tokens`} />
     </dl>
@@ -90,7 +95,7 @@ export function UsageSnapshot({ data }: Props) {
         <tbody>{buckets.map(bucket => <tr key={bucket.key} className="border-t border-[var(--color-border-subtle)]">
           <td className="py-1 text-[var(--color-text-muted)]">{bucket.label}</td>
           <td className="py-1 text-right">{bucket.tokens.toLocaleString()}{bucket.unknownUsage > 0 ? '*' : ''}</td>
-          <td className="py-1 text-right">{bucket.pricedRequests > 0 ? money(bucket.cost) : bucket.requests > 0 ? 'Unknown' : money(0)}</td>
+          <td className="py-1 text-right">{costText(bucket, 'Unknown')}</td>
           <td className="py-1 text-right">{bucket.requests.toLocaleString()}</td>
         </tr>)}</tbody>
       </table>
@@ -114,11 +119,14 @@ export function UsageSnapshot({ data }: Props) {
           })}
         </div>
         {focus && hovered !== null && <div role="status" className={cn(floatingSurfaceVariants({ kind: 'tooltip' }), 'pointer-events-none absolute top-0 z-10 w-max max-w-72 space-y-0.5 tabular-nums')}
-          style={hovered / Math.max(1, buckets.length - 1) > 0.6 ? { right: `${(1 - (hovered + 1) / buckets.length) * 100}%` } : { left: `${hovered / buckets.length * 100}%` }}>
+          style={hovered / Math.max(1, buckets.length - 1) > 0.5
+            ? { right: `calc(${(1 - hovered / buckets.length) * 100}% + 8px)` }
+            : { left: `calc(${(hovered + 1) / buckets.length * 100}% + 8px)` }}>
           <div className="font-medium text-[var(--color-text-primary)]">{focus.label}</div>
           <div>{focus.tokens.toLocaleString()} tokens{focus.unknownUsage > 0 ? '*' : ''}</div>
           {focus.tokens > 0 && <div className="text-[var(--color-text-muted)]">{compact.format(focus.input)} in · {compact.format(focus.output)} out · {compact.format(focus.cached)} cached</div>}
-          <div>{focus.pricedRequests > 0 ? money(focus.cost) : focus.requests > 0 ? 'Cost unknown' : money(0)}{focus.subscription > 0 ? ' · plan quota excluded' : ''}</div>
+          <div>{costText(focus, 'Cost unknown')}{focus.planCost > 0 ? ' est.' : ''}</div>
+          {focus.planCost > 0 && <div className="text-[var(--color-text-muted)]">{money(focus.planCost)} on a plan, at API prices</div>}
           <div className="text-[var(--color-text-muted)]">{focus.requests.toLocaleString()} requests</div>
         </div>}
       </div>
@@ -132,7 +140,7 @@ export function UsageSnapshot({ data }: Props) {
     {(unknownUsage > 0 || (metric === 'cost' && unknownPricing > 0) || subscription > 0 || n(data.undated_legacy_requests) > 0) && <div className="space-y-0.5 text-[11px] text-[var(--color-text-subtle)]">
       {unknownUsage > 0 && <p>* {unknownUsage.toLocaleString()} requests did not report token usage</p>}
       {unknownPricing > 0 && <p>{unknownPricing.toLocaleString()} requests have unknown pricing and are not in the cost</p>}
-      {subscription > 0 && <p>Subscription requests are covered by plan quotas, not API cost</p>}
+      {subscription > 0 && <p>{planCost > 0 ? 'Plan requests are covered by your subscription; their cost is estimated at API list prices' : 'Subscription requests are covered by plan quotas, not API cost'}</p>}
       {n(data.undated_legacy_requests) > 0 && <p>{n(data.undated_legacy_requests)} undated historical requests excluded</p>}
     </div>}
   </div>
