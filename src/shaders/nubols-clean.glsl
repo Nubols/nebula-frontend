@@ -60,8 +60,8 @@ void main() {
 
     float sweepA = p.y + 0.18 * p.x + slowWarp * 0.72;
     float sweepB = p.y - 0.12 * p.x - 0.62 + fineWarp * 0.48;
-    float ribbonA = exp(-pow(abs(sweepA) * 1.62, 2.15));
-    float ribbonB = exp(-pow(abs(sweepB) * 2.25, 2.0)) * 0.42;
+    float ribbonA = exp(-pow(max(abs(sweepA) * 1.62, 1e-6), 2.15));
+    float ribbonB = exp(-(sweepB * 2.25) * (sweepB * 2.25)) * 0.42;
 
     float bodyNoise = fbm(p * 0.92 + vec2(t * 0.025, 0.0));
     float body = smoothstep(0.16, 0.92, (ribbonA + ribbonB) * (0.68 + bodyNoise * 0.58) * uDensity);
@@ -77,10 +77,10 @@ void main() {
     vec2 starGrid = floor((starLayerUv + 5.0) * 12.0);
     vec2 starUv = fract((starLayerUv + 5.0) * 12.0) - 0.5;
     float starSeed = hash(starGrid);
-    float star = smoothstep(0.035, 0.0, length(starUv)) * step(0.982, starSeed);
+    float star = (1.0 - smoothstep(0.0, 0.035, length(starUv))) * step(0.982, starSeed);
     color += mix(vec3(1.0), uColor2, 0.18) * star * (1.0 - body) * 0.42;
 
-    float vignette = smoothstep(1.65, 0.20, length(uv * vec2(0.46, 0.68)));
+    float vignette = 1.0 - smoothstep(0.20, 1.65, length(uv * vec2(0.46, 0.68)));
     color *= mix(0.58, 1.0, vignette);
 
     vec2 glowCenter = vec2(mix(-0.30, 0.34, scrollEase), mix(0.04, -0.02, scrollEase));

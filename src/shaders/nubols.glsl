@@ -20,9 +20,12 @@ float hash(vec2 p) {
     return fract(p.x * p.y);
 }
 
+// Sine-free: sin() of large arguments loses precision on some GPUs (Intel),
+// which turns the star field into visible patterns.
 vec2 hash2(vec2 p) {
-    p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-    return fract(sin(p) * 43758.5453);
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
 }
 
 float noise(vec2 p) {
@@ -34,7 +37,7 @@ float noise(vec2 p) {
 
 float fbm(vec2 p, int oct) {
     float v = 0.0, a = 0.5;
-    mat2 rot = mat2(cos(0.5), -sin(0.5), sin(0.5), cos(0.5));
+    mat2 rot = mat2(0.87758256, -0.47942554, 0.47942554, 0.87758256); // rotation by 0.5 rad
     for (int i = 0; i < 7; i++) {
         if (i >= oct) break;
         v += a * noise(p);
@@ -67,7 +70,7 @@ void main() {
                   fbm(uv + 2.0 * q + vec2(8.3, 2.8) - t * 0.05, 6));
 
     float density = fbm(uv + 2.5 * r, 7);
-    float d = pow(clamp(density * uDensity, 0.0, 1.0), mix(1.6, 1.42, scrollEase));
+    float d = pow(clamp(density * uDensity, 1e-6, 1.0), mix(1.6, 1.42, scrollEase));
 
     vec3 col;
     if (d > 0.72) {
@@ -88,7 +91,7 @@ void main() {
             vec2  randOff = hash2(starCell + nb);
             float br      = hash(starCell + nb + 0.5);
             float dist    = length(starFrac - nb - randOff);
-            starVal += smoothstep(0.055, 0.0, dist) * pow(br, 7.0);
+            starVal += (1.0 - smoothstep(0.0, 0.055, dist)) * pow(max(br, 1e-6), 7.0);
         }
     }
     col += starVal * 0.7 * (1.0 - smoothstep(0.3, 0.65, d)) * mix(vec3(1.0), uColor2, 0.25);
@@ -100,7 +103,7 @@ void main() {
 
     vec3 finalColor = tonemap(col);
 
-    float dither = fract(sin(dot(vFragPos.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    float dither = hash(gl_FragCoord.xy);
     finalColor += (dither - 0.5) * 0.012;
 
     // Let the field settle into the page without an obvious hard transition.
