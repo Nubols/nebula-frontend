@@ -19,7 +19,7 @@ import { ModelIdentity } from './runtime-metadata'
 import { ModelSelectionList } from './model-select'
 import { effortLabel } from './runtime-metadata-utils'
 
-import { ProviderConfigurationContext } from '#nubols/lib/providerConfigurationContext'
+import { ModelCatalogPendingContext, ProviderConfigurationContext } from '#nubols/lib/providerConfigurationContext'
 
 export function RuntimeModelSelector({
   models = [],
@@ -47,6 +47,7 @@ export function RuntimeModelSelector({
   onSwitchReasoningEffort: (choice: ReasoningEffortChoice) => void
 }) {
   const configureProvider = useContext(ProviderConfigurationContext)
+  const catalogPending = useContext(ModelCatalogPendingContext)
   const [runtimeOpen, setRuntimeOpen] = useState(false)
   // Effort options follow the selected model's reasoning_efforts when the
   // runtime advertises them; otherwise fall back to the standard levels.
@@ -97,6 +98,19 @@ export function RuntimeModelSelector({
     const timer = window.setTimeout(() => setRuntimeOpen(false), 0)
     return () => window.clearTimeout(timer)
   }, [streaming])
+  if (models.length === 0 && catalogPending) {
+    return (
+      <span
+        role="status"
+        className={cn(
+          'inline-flex items-center text-[12px] text-[var(--color-text-subtle)]',
+          appearance === 'field' ? 'h-[var(--control-height-field)] px-3' : 'h-7 px-2',
+        )}
+      >
+        Loading models…
+      </span>
+    )
+  }
   if (models.length === 0) {
     return (
       <a
