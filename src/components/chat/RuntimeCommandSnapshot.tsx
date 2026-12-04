@@ -32,6 +32,7 @@ export function UsageSnapshot({ data }: Props) {
   const currency = String(data.currency ?? 'USD')
   const sum = (key: string) => daily.reduce((total, day) => total + n(day[key]), 0)
   const planCost = sum('plan_api_cost')
+  const apiCost = sum('estimated_api_cost')
   // Plan requests priced at API list rates count as estimated cost too.
   const priced = sum('priced_requests') + sum('plan_priced_requests') > 0
   const [metric, setMetric] = useState<UsageMetric>(data.costs === true && priced ? 'cost' : 'tokens')
@@ -80,8 +81,11 @@ export function UsageSnapshot({ data }: Props) {
 
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
       <UsageStat label="Tokens" value={compact.format(tokens)} detail={`${compact.format(input)} in · ${compact.format(sum('output'))} out`} />
-      <UsageStat label="Estimated cost" value={priced ? money(sum('estimated_api_cost') + planCost) : 'Unknown'}
-        detail={!priced ? 'No priced requests' : planCost > 0 ? `${money(planCost)} of plan usage at API prices` : `${sum('priced_requests').toLocaleString()} priced requests`} />
+      <UsageStat label={apiCost === 0 && planCost > 0 ? 'API value' : 'Estimated cost'} value={priced ? money(apiCost + planCost) : 'Unknown'}
+        detail={!priced ? 'No priced requests'
+          : planCost > 0 && apiCost > 0 ? `${money(apiCost)} API · ${money(planCost)} covered by plan`
+          : planCost > 0 ? 'Covered by your plan'
+          : `${sum('priced_requests').toLocaleString()} priced requests`} />
       <UsageStat label="Requests" value={sum('requests').toLocaleString()} detail={subscription > 0 ? `${subscription.toLocaleString()} on a subscription` : 'All API-billed'} />
       <UsageStat label="Cached input" value={`${cachedShare}%`} detail={`${compact.format(sum('cached'))} tokens`} />
     </dl>
@@ -124,8 +128,8 @@ export function UsageSnapshot({ data }: Props) {
           <div className="font-medium text-[var(--color-text-primary)]">{focus.label}</div>
           <div>{focus.tokens.toLocaleString()} tokens{focus.unknownUsage > 0 ? '*' : ''}</div>
           {focus.tokens > 0 && <div className="text-[var(--color-text-muted)]">{compact.format(focus.input)} in · {compact.format(focus.output)} out · {compact.format(focus.cached)} cached</div>}
-          <div>{costText(focus, 'Cost unknown')}{focus.planCost > 0 ? ' est.' : ''}</div>
-          {focus.planCost > 0 && <div className="text-[var(--color-text-muted)]">{money(focus.planCost)} on a plan, at API prices</div>}
+          <div>{costText(focus, 'Cost unknown')}{focus.planCost > 0 ? ' at API prices' : ''}</div>
+          {focus.planCost > 0 && <div className="text-[var(--color-text-muted)]">{focus.cost > 0 ? `${money(focus.planCost)} covered by plan` : 'Covered by your plan'}</div>}
           <div className="text-[var(--color-text-muted)]">{focus.requests.toLocaleString()} requests</div>
         </div>}
       </div>

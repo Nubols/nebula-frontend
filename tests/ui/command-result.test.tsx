@@ -137,10 +137,22 @@ test('plan usage is shown at API list prices, labelled as an estimate', () => {
     commandResult: { format: 'usage', content: 'Usage snapshot', data: { days: 7, currency: 'USD', costs: false, daily } },
   }} />)
   expect(markup).toContain('>$1.75<')
-  expect(markup).toContain('$1.25 of plan usage at API prices')
+  expect(markup).toContain('$0.50 API · $1.25 covered by plan')
   expect(markup).toContain('their cost is estimated at API list prices')
   expect(markup).not.toContain('No priced requests in this period')
   expect(usageBuckets(daily)[0]).toMatchObject({ planCost: 1.25, planPriced: 2 })
+})
+
+test('usage only on a plan reads as API value covered by the plan', () => {
+  const daily = [{ date: '2026-10-08', requests: 2, tokens: 600, input: 500, output: 100, cached: 200,
+    subscription_requests: 2, plan_priced_requests: 2, plan_api_cost: 1.25 }]
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'usage-plan-only', role: 'command', command: 'usage', blocks: [],
+    commandResult: { format: 'usage', content: 'Usage snapshot', data: { days: 7, currency: 'USD', costs: false, daily } },
+  }} />)
+  expect(markup).toContain('>API value<')
+  expect(markup).toContain('>$1.25<')
+  expect(markup).toContain('Covered by your plan')
 })
 
 test('usage buckets fold long ranges into weeks and months with a readable scale', () => {
