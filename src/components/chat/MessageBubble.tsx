@@ -14,6 +14,9 @@ import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
 import { CHUNK_SPREAD_MS, createFadeTimeline, rehypeWordFade, startWordFade, WORD_FADE_MS, type FadeTimeline } from '#nubols/lib/streamReveal'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import { normalizeMathDelimiters } from '../../lib/mathDelimiters'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
 import { CodeBlock as SharedCodeBlock } from '#nubols/components/ui/code-block'
 import { UserMessageContent, UserMessageEditor } from './UserMessageContent'
@@ -574,10 +577,14 @@ function TextBlock({ content, streaming, replayUntil = 0 }: { content: string; s
   return <MarkdownContent content={content} timeline={timeline} epoch={settled} />
 }
 
+// Single-dollar math stays off so prices read as text; see normalizeMathDelimiters.
+const remarkPlugins = [remarkGfm, [remarkMath, { singleDollarTextMath: false }]] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins']
+
 const MarkdownContent = memo(function MarkdownContent({ content, timeline, epoch }: { content: string; timeline?: FadeTimeline; epoch?: number }) {
   // A new plugin per content or settle pass, so fades are recomputed each render that matters.
+  // KaTeX runs after the fade plugin, which treats inline math like inline code.
   const rehypePlugins = useMemo(
-    () => (timeline ? [rehypeWordFade({ timeline })] : []),
+    () => (timeline ? [rehypeWordFade({ timeline }), rehypeKatex] : [rehypeKatex]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [timeline, content, epoch],
   )
@@ -589,8 +596,8 @@ const MarkdownContent = memo(function MarkdownContent({ content, timeline, epoch
   }, [timeline, content, epoch])
   return (
     <div ref={containerRef} className="min-w-0 max-w-full overflow-x-hidden">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={mdComponents}>
-        {content}
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={mdComponents}>
+        {normalizeMathDelimiters(content)}
       </ReactMarkdown>
     </div>
   )

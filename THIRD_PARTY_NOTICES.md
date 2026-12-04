@@ -14,6 +14,9 @@ their original copyright and license terms.
 - **Provider icons from LobeHub Icons**: MIT, copyright 2023 LobeHub.
   See `licenses/LobeHub-MIT.txt`. Pinned upstream revisions, individual source
   URLs and checksums are recorded in `licenses/provider-icons.json`.
+- **KaTeX stylesheet and fonts**: MIT, copyright Khan Academy and other
+  contributors. Bundled into the library CSS to render math. See
+  `licenses/KaTeX-MIT.txt`.
 - **Meituan icon from Simple Icons**: CC0-1.0. See
   `licenses/SimpleIcons-CC0.txt` and the individual provenance record.
 
