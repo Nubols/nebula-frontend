@@ -17,6 +17,9 @@ export interface UsageBucket {
   unknownUsage: number
   unknownPricing: number
   subscription: number
+  /** Plan (subscription) requests at API list prices: not billed, shown as an estimate. */
+  planCost: number
+  planPriced: number
 }
 
 const parseDay = (date: string) => new Date(date + 'T12:00:00')
@@ -42,7 +45,7 @@ export function usageBuckets(daily: Record<string, unknown>[]): UsageBucket[] {
       bucket = {
         key, tick,
         label: unit === 'month' ? date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : dayLabel(date),
-        tokens: 0, input: 0, output: 0, cached: 0, cost: 0, requests: 0, pricedRequests: 0, unknownUsage: 0, unknownPricing: 0, subscription: 0,
+        tokens: 0, input: 0, output: 0, cached: 0, cost: 0, requests: 0, pricedRequests: 0, unknownUsage: 0, unknownPricing: 0, subscription: 0, planCost: 0, planPriced: 0,
       }
       buckets.push(bucket)
     } else if (unit === 'week') {
@@ -58,6 +61,8 @@ export function usageBuckets(daily: Record<string, unknown>[]): UsageBucket[] {
     bucket.unknownUsage += n(day.missing_usage_requests)
     bucket.unknownPricing += n(day.unknown_pricing_requests)
     bucket.subscription += n(day.subscription_requests)
+    bucket.planCost += n(day.plan_api_cost)
+    bucket.planPriced += n(day.plan_priced_requests)
   })
   return buckets
 }

@@ -129,6 +129,20 @@ test('usage snapshots render measured tokens and honest unknown/subscription cos
   expect(markup).not.toContain('>$0.00<')
 })
 
+test('plan usage is shown at API list prices, labelled as an estimate', () => {
+  const daily = [{ date: '2026-10-08', requests: 3, tokens: 600, input: 500, output: 100, cached: 200,
+    priced_requests: 1, estimated_api_cost: 0.5, subscription_requests: 2, plan_priced_requests: 2, plan_api_cost: 1.25 }]
+  const markup = renderToStaticMarkup(<MessageBubble message={{
+    id: 'usage-plan', role: 'command', command: 'usage', blocks: [],
+    commandResult: { format: 'usage', content: 'Usage snapshot', data: { days: 7, currency: 'USD', costs: false, daily } },
+  }} />)
+  expect(markup).toContain('>$1.75<')
+  expect(markup).toContain('$1.25 of plan usage at API prices')
+  expect(markup).toContain('their cost is estimated at API list prices')
+  expect(markup).not.toContain('No priced requests in this period')
+  expect(usageBuckets(daily)[0]).toMatchObject({ planCost: 1.25, planPriced: 2 })
+})
+
 test('usage buckets fold long ranges into weeks and months with a readable scale', () => {
   const day = (date: string, tokens: number) => ({ date, tokens, requests: 1 })
   const span = (days: number) => Array.from({ length: days }, (_, index) => {

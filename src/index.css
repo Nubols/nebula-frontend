@@ -1454,10 +1454,8 @@ html[data-theme='light'] .nubols-static-image {
   .scroll-bottom-dots > span { animation: none; opacity: 0.7; }
 }
 
-/* /usage columns: the bar in the data hue on a faint track that spans the
-   axis, so each column reads against the period's scale. */
+/* /usage columns: the bar in the data hue; the hovered column gets a faint
+   highlight across the axis. Empty space has no background. */
 .usage-column { background: var(--color-data-series-1); }
-.usage-column-track { background: rgb(255 255 255 / 3%); }
-.usage-column-track-active { background: rgb(255 255 255 / 7%); }
-html[data-theme='light'] .usage-column-track { background: rgb(0 0 0 / 4%); }
-html[data-theme='light'] .usage-column-track-active { background: rgb(0 0 0 / 8%); }
+.usage-column-track-active { background: rgb(255 255 255 / 5%); }
+html[data-theme='light'] .usage-column-track-active { background: rgb(0 0 0 / 6%); }

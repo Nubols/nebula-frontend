@@ -466,7 +466,7 @@ function CommandBubble({ message }: { message: ChatMessage }) {
   const thresholdPercent = autoCompactThreshold !== null && count('limit') > 0
     ? Math.min(100, autoCompactThreshold / count('limit') * 100) : null
   return (
-    <section className="mt-1 mb-1 w-full overflow-hidden rounded-xl bg-[var(--color-surface-panel)] text-xs" aria-label={`/${message.command ?? 'command'} result`}>
+    <section className="relative mt-1 mb-1 w-full overflow-hidden rounded-xl bg-[var(--color-surface-panel)] text-xs" aria-label={`/${message.command ?? 'command'} result`}>
       <header className="flex min-h-9 items-center justify-between gap-3 px-3 py-1">
         <span className="text-[11px] leading-6 font-mono text-white/40 select-none">
           {result.format === 'context' ? 'Context' : result.format === 'help' ? 'Commands' : commandHeading(message.command)}
