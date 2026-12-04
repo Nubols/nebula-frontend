@@ -298,6 +298,28 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
     } : null)
   }
 
+  // The run catalog reconnects by itself and is authoritative. When the
+  // chat's run ends but this client missed the end event (a dropped stream),
+  // the "working" state is stale: clear it and take the saved transcript,
+  // which has the real tool calls and finish times.
+  const lastRunRef = useRef<{ chat: string | null; id?: string }>({ chat: chatName, id: activeRun?.id })
+  useEffect(() => {
+    const previous = lastRunRef.current
+    lastRunRef.current = { chat: chatName, id: activeRun?.id }
+    if (!chatName || previous.chat !== chatName || !previous.id || activeRun || streamingForRef.current === chatName) return
+    let stale = false
+    setBusyChat(current => current === chatName ? null : current)
+    hookMsgRef.current = null
+    hookEventRef.current = null
+    setMessages(messages => messages.some(message => message.streaming)
+      ? messages.map(message => message.streaming ? { ...message, streaming: false } : message) : messages)
+    fetchChat(chatName).then(history => {
+      if (!stale && chatNameRef.current === chatName && !streamingForRef.current)
+        setMessages(messages => reconcileChatHistory(messages, history))
+    }).catch(() => {})
+    return () => { stale = true }
+  }, [chatName, activeRun])
+
   const [historyChat, setHistoryChat] = useState(chatName)
   if (historyChat !== chatName) {
     setHistoryChat(chatName)
@@ -344,6 +366,11 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
     abortRef.current = null
     activeAssistantIdRef.current = null
     setStreamOwner(null)
+    // The event stream reattaches below and replays a turn still running,
+    // which marks the chat busy again; a turn that ended while away does not.
+    setBusyChat(null)
+    hookMsgRef.current = null
+    hookEventRef.current = null
     setMessages(previous => previous.map(message => message.streaming ? { ...message, streaming: false } : message))
     setResumeCount(count => count + 1)
   }), [setStreamOwner])
