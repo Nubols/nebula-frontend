@@ -49,6 +49,8 @@ export interface ChatMessage {
   /** Shown while a reply has no content yet, in place of "Thinking": the
    *  slash command it waits on. */
   pendingCommand?: string
+  /** A user message that joined a running turn: it does not start a new turn. */
+  steered?: boolean
   /** Persisted final reply anchor when retaining an execution-ordered live turn. */
   forkContent?: string
   forkCreatedAtMs?: number
@@ -100,7 +102,9 @@ export function chatMessagesFromHistory(msgs: import("#nubols/lib/api").Message[
       }
     } else {
       if (m.thinking) blocks.push({ type: 'thinking', content: m.thinking })
-      if (m.content)  blocks.push({ type: 'text',     content: m.content })
+      // Old steered messages keep the harness preamble in content.
+      const content = m.role === 'user' && m.display_content !== undefined ? m.display_content : m.content
+      if (content)  blocks.push({ type: 'text',     content })
     }
     m.tool_calls?.forEach(tc => blocks.push({
       type:   'tool_call',
@@ -118,7 +122,7 @@ export function chatMessagesFromHistory(msgs: import("#nubols/lib/api").Message[
       requestId: m.request_id,
       commandInput: m.command_input, command: m.command,
       commandResult: m.role === 'command' ? { format: m.format ?? 'text', content: m.content, data: m.data ?? {} } : undefined,
-      stopped: m.stopped, blocks,
+      stopped: m.stopped, steered: m.steered || undefined, blocks,
       createdAtMs: m.created_at_ms,
       completedAtMs: m.completed_at_ms,
     }
@@ -210,6 +214,25 @@ function applyContentEvent(blocks: ContentBlock[], event: SSEEvent): ContentBloc
       return [...blocks, noticeBlock(event.message)]
     default: return blocks
   }
+}
+
+/** A steered message joined the running turn: what the reply showed so far
+ *  stays above it, the user's message follows, and the reply continues below
+ *  under the same id so the stream keeps updating it. */
+export function applySteeredEvent(messages: ChatMessage[], assistantId: string, message: import('#nubols/lib/api').Message): ChatMessage[] {
+  const index = messages.findIndex(candidate => candidate.id === assistantId)
+  const now = Date.now()
+  const user: ChatMessage = {
+    id: uid(), role: 'user', steered: true, createdAtMs: message.created_at_ms ?? now,
+    blocks: [{ type: 'text', content: message.content }],
+  }
+  if (index < 0) return [...messages, user]
+  const live = messages[index]
+  const before: ChatMessage[] = live.blocks.length > 0
+    ? [{ ...live, id: uid(), streaming: false, pendingCommand: undefined, completedAtMs: now }]
+    : []
+  const continued: ChatMessage = { ...live, blocks: [], createdAtMs: now, completedAtMs: undefined }
+  return [...messages.slice(0, index), ...before, user, continued, ...messages.slice(index + 1)]
 }
 
 export function applyUtilityEvent(messages: ChatMessage[], assistantId: string, event: SSEEvent): ChatMessage[] | null {
@@ -405,6 +428,10 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
               setStreaming(false)
               return
             }
+            if (event.type === 'steered') {
+              setMessages(prev => applySteeredEvent(prev, assistantId, event.message))
+              return
+            }
             if (event.type === 'command_result' || event.type === 'compaction_start' ||
                 event.type === 'compaction' || event.type === 'compaction_end') {
               setMessages(prev => applyUtilityEvent(prev, assistantId, event) ?? prev)
@@ -522,6 +549,15 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
         handleUserInput(chatName, event)
         return
       }
+      if (event.type === 'steered') {
+        const id = hookMsgRef.current
+        const message = (event as { message: Message }).message
+        setMessages(prev => id ? applySteeredEvent(prev, id, message) : [...prev, {
+          id: uid(), role: 'user', steered: true, createdAtMs: message.created_at_ms ?? Date.now(),
+          blocks: [{ type: 'text', content: message.content }],
+        }])
+        return
+      }
       if (!['text', 'thinking', 'tool_call', 'tool_result', 'compaction', 'notice'].includes(event.type)) return
       if (!hookMsgRef.current) {
         const id = uid()
@@ -632,6 +668,10 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
           return
         }
 
+        if (event.type === 'steered') {
+          setMessages(prev => applySteeredEvent(prev, assistantId, event.message))
+          return
+        }
         if (event.type === 'command_result' || event.type === 'compaction_start' ||
             event.type === 'compaction' || event.type === 'compaction_end') {
           setMessages(prev => applyUtilityEvent(prev, assistantId, event) ?? prev)

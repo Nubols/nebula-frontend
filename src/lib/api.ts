@@ -124,6 +124,10 @@ export interface Message {
   ok?: boolean
   tool_calls?: ToolCallEntry[]
   stopped?: boolean
+  /** Sent while a turn ran and taken into it ("Steer"); content is what the user wrote. */
+  steered?: boolean
+  /** Old steered messages stored the harness preamble in content and the user's words here. */
+  display_content?: string
   created_at_ms?: number
   completed_at_ms?: number
 }
@@ -140,6 +144,7 @@ export type SSEEvent =
   | { type: 'compaction';   content: string }
   /** An automatic notice added to the transcript, such as a background terminal finishing. */
   | { type: 'notice';       message: Message }
+  | { type: 'steered';      message: Message }
   | { type: 'compaction_start' }
   | { type: 'compaction_end' }
   | { type: 'command_result'; command: string; format: 'text' | 'help' | 'context' | 'usage' | 'config'; content: string; data: Record<string, unknown> }
@@ -176,7 +181,7 @@ export interface QueueItem {
   /** The message, or the hook's name. */
   label: string
   content: string
-  /** A message the user chose to steer with: it runs next, as an interruption. */
+  /** A message the user chose to steer with: the running turn takes it next. */
   steer: boolean
 }
 
