@@ -181,6 +181,15 @@
     "repository": "https://github.com/motiondivision/motion/"
   },
   {
+    "name": "katex",
+    "version": "0.19.1",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/KaTeX/KaTeX.git"
+    }
+  },
+  {
     "name": "lucide-react",
     "version": "1.37.0",
     "license": "ISC",
@@ -230,10 +239,28 @@
     "repository": "wooorm/refractor"
   },
   {
+    "name": "rehype-katex",
+    "version": "7.0.1",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/remarkjs/remark-math/tree/main/packages/rehype-katex"
+    }
+  },
+  {
     "name": "remark-gfm",
     "version": "4.0.1",
     "license": "MIT",
     "repository": "remarkjs/remark-gfm"
+  },
+  {
+    "name": "remark-math",
+    "version": "6.0.0",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/remarkjs/remark-math/tree/main/packages/remark-math"
+    }
   },
   {
     "name": "tailwind-merge",

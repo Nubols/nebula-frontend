@@ -135,4 +135,14 @@ describe('assistant Markdown', () => {
     }} />)
     expect(answered).not.toContain('tool-activity-running')
   })
+
+  test('renders LaTeX math written with \\( \\) and \\[ \\] delimiters, and leaves prices as text', () => {
+    const content = 'The chance is:\n\n\\[ P = 1-(1-p)^n \\]\n\nHere, \\(p=1/13{,}750\\) per chest. Prices: $5 and $10.'
+    const markup = renderToStaticMarkup(<MessageBubble message={assistantMessage(content)} />)
+    expect(markup).toContain('class="katex-display"')
+    expect(markup.match(/class="katex"/g)?.length).toBe(2)
+    expect(markup).not.toContain('\\(')
+    expect(markup).not.toContain('\\[')
+    expect(markup).toContain('$5 and $10')
+  })
 })

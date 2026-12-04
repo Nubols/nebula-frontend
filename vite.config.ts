@@ -4,9 +4,24 @@ import tailwindcss from '@tailwindcss/vite'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+// KaTeX lists each math font as woff2, woff and ttf; library builds inline them
+// all. Every engine that runs Desktop or Cloud reads woff2, so keep only that.
+const katexWoff2Only = {
+  postcssPlugin: 'katex-woff2-only',
+  AtRule: {
+    'font-face': (rule: { walkDecls: (prop: string, visit: (decl: { value: string }) => void) => void }) => {
+      rule.walkDecls('src', decl => {
+        if (!decl.value.includes('KaTeX_')) return
+        const woff2 = decl.value.split(/,(?=\s*url\()/).find(source => source.includes('format("woff2")') || source.includes("format('woff2')"))
+        if (woff2) decl.value = woff2.trim()
+      })
+    },
+  },
+}
 const external = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})]
 export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
+  css: { postcss: { plugins: [katexWoff2Only] } },
   build: command === 'build' ? {
     lib: {
       entry: {
