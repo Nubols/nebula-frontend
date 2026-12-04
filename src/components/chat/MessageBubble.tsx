@@ -8,10 +8,10 @@ import { TurnChangeSummary } from '#nubols/components/chat/TurnChangeSummary'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
 import type { WorkspaceChange } from '#nubols/lib/api'
 import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2, type LucideIcon } from 'lucide-react'
-import { Children, createElement, isValidElement, memo, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
+import { Children, createElement, isValidElement, memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
-import { CHUNK_SPREAD_MS, createFadeTimeline, rehypeWordFade, WORD_FADE_MS, type FadeTimeline } from '#nubols/lib/streamReveal'
+import { CHUNK_SPREAD_MS, createFadeTimeline, rehypeWordFade, startWordFade, WORD_FADE_MS, type FadeTimeline } from '#nubols/lib/streamReveal'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -580,8 +580,14 @@ const MarkdownContent = memo(function MarkdownContent({ content, timeline, epoch
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [timeline, content, epoch],
   )
+  const containerRef = useRef<HTMLDivElement>(null)
+  // Before paint: start the fade of each word span that is new (or was recreated).
+  useLayoutEffect(() => {
+    if (!timeline || !containerRef.current) return
+    for (const word of containerRef.current.querySelectorAll<HTMLElement>('span.stream-word')) startWordFade(word)
+  }, [timeline, content, epoch])
   return (
-    <div className="min-w-0 max-w-full overflow-x-hidden">
+    <div ref={containerRef} className="min-w-0 max-w-full overflow-x-hidden">
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={mdComponents}>
         {content}
       </ReactMarkdown>
@@ -652,9 +658,11 @@ function splitThinkingContent(content: string): { header: string; details: strin
 // Code block
 
 // Chat uses the full Prism build so any language a model writes is highlighted.
-function CodeBlock({ language, code }: { language: string; code: string }) {
+// Memoized: while an answer streams, Markdown re-renders on every delta, and
+// highlighting each finished code block again would cost most of the frame.
+const CodeBlock = memo(function CodeBlock({ language, code }: { language: string; code: string }) {
   return <SharedCodeBlock code={code} language={language} highlighter={SyntaxHighlighter as never} />
-}
+})
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 

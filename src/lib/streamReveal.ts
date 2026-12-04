@@ -51,14 +51,15 @@ export function scheduleNewWords(timeline: FadeTimeline, total: number, now: num
 }
 
 /**
- * A rehype plugin: words still fading are wrapped in a span whose animation
- * is offset by the word's age (a negative delay), so re-rendering never
- * restarts a fade. Code is left whole.
+ * A rehype plugin: words still fading are wrapped in a span that carries the
+ * word's scheduled fade start (`data-fade-start`, in performance.now() time).
+ * startWordFade() animates each span from that start, so a re-render never
+ * changes a running fade. Code is left whole.
  *
  * Within one parent, either every word is wrapped or none is. React keys
  * these spans by position ("span-0", "span-1", ...), so unwrapping a finished
- * word in front of newer ones would shift the keys and hand a new word a
- * span whose fade already ended, making it appear at full opacity. Wrapped
+ * word in front of newer ones would shift the keys and hand a new word
+ * another word's span. Wrapped
  * words are only ever appended; a parent goes back to plain text once all
  * of its words have finished fading.
  */
@@ -99,12 +100,12 @@ export function rehypeWordFade(clock: WordFadeClock) {
         for (const part of (child as HastText).value.split(/(\s+)/)) {
           if (!part) continue
           if (/^\s+$/.test(part)) { plain += part; continue }
-          const age = now - starts[index++]
+          const start = starts[index++]
           if (plain) children.push({ type: 'text', value: plain })
           plain = ''
           children.push({
             type: 'element', tagName: 'span',
-            properties: { className: ['stream-word'], style: `animation-delay:${-Math.round(Math.min(age, WORD_FADE_MS))}ms` },
+            properties: { className: ['stream-word'], dataFadeStart: start.toFixed(1) },
             children: [{ type: 'text', value: part }],
           })
         }
@@ -114,6 +115,25 @@ export function rehypeWordFade(clock: WordFadeClock) {
     }
     visit(tree)
   }
+}
+
+const FADE_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
+const fadeStarts = new WeakMap<Element, string>()
+
+/**
+ * Fades a word span in from its `data-fade-start`. The animation is pinned to
+ * the document timeline, whose clock is performance.now(), so it runs on its
+ * own: renders that keep the span leave it alone, and a span React recreates
+ * picks up at the same point. Before its start the word stays transparent.
+ * Call it on every rendered span; it only acts when the start is new.
+ */
+export function startWordFade(element: HTMLElement): void {
+  const value = element.dataset.fadeStart
+  if (!value || fadeStarts.get(element) === value || typeof element.animate !== 'function') return
+  fadeStarts.set(element, value)
+  for (const running of element.getAnimations?.() ?? []) running.cancel()
+  const animation = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: WORD_FADE_MS, easing: FADE_EASING, fill: 'backwards' })
+  animation.startTime = Number(value)
 }
 
 function countWords(node: HastNode): number {
