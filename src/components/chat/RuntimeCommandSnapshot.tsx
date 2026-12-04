@@ -60,9 +60,9 @@ export function UsageSnapshot({ data }: Props) {
   const focus = hovered === null ? null : buckets[hovered]
 
   return <div className="space-y-4 px-3 pb-3 text-[var(--color-text-secondary)]">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-[var(--color-text-muted)]">Last {n(data.days)} days · all sessions</p>
-      <div className="flex items-center gap-1">
+    <p className="text-[var(--color-text-muted)]">Last {n(data.days)} days · all sessions</p>
+    {/* In the card's header row, at its top-right edge. */}
+    <div className="absolute right-2 top-1.5 flex items-center gap-1">
         <div role="radiogroup" aria-label="Chart metric" className="flex rounded-[var(--radius-control)] bg-[var(--color-surface-segment)] p-0.5">
           {(['tokens', 'cost'] as const).map(option => <button
             key={option} type="button" role="radio" aria-checked={metric === option}
@@ -76,7 +76,6 @@ export function UsageSnapshot({ data }: Props) {
         <button type="button" aria-pressed={showTable} onClick={() => setShowTable(current => !current)}
           className={cn('rounded-[var(--radius-control)] px-2 py-1 text-[11px] transition-colors hover:bg-[var(--color-surface-menu-hover)] hover:text-[var(--color-text-primary)]',
             showTable ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]')}>Table</button>
-      </div>
     </div>
 
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
@@ -111,7 +110,7 @@ export function UsageSnapshot({ data }: Props) {
             return <div key={bucket.key} tabIndex={0} aria-label={`${bucket.label}: ${format(value(bucket))}`}
               onPointerEnter={() => setHovered(index)} onFocus={() => setHovered(index)} onBlur={() => setHovered(null)}
               className="group/usage relative flex h-full min-w-0 flex-1 cursor-default items-end justify-center outline-none">
-              <div aria-hidden="true" className={cn('usage-column-track absolute inset-x-0 bottom-0 top-0 rounded-t-[4px] transition-colors', hovered === index && 'usage-column-track-active')} />
+              <div aria-hidden="true" className={cn('absolute inset-x-0 bottom-0 top-0 rounded-t-[4px] transition-colors', hovered === index && 'usage-column-track-active')} />
               {value(bucket) > 0 && <div aria-hidden="true" className={cn('usage-column relative w-full rounded-t-[4px] transition-[height,opacity] duration-300', hovered !== null && hovered !== index && 'opacity-55')}
                 style={{ height: `max(2px, ${share * 100}%)` }} />}
               {index === peakIndex && value(bucket) > 0 && hovered === null && <span aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 -translate-y-full whitespace-nowrap pb-1 text-[10px] tabular-nums text-[var(--color-text-muted)]" style={{ bottom: `${share * 100}%` }}>{format(value(bucket), true)}</span>}
