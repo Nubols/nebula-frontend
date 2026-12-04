@@ -87,7 +87,7 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
                   >
                     {item.type === 'group'
                       ? <LiveToolGroup kind={item.kind} blocks={item.blocks} live={item.live} />
-                      : <Block block={item.block} streaming={message.streaming && item.index === message.blocks.length - 1} />}
+                      : <Block block={item.block} streaming={message.streaming && item.index === message.blocks.length - 1} replayUntil={message.replayUntilMs} />}
                   </motion.div>
                 )
               })}
@@ -392,9 +392,9 @@ function EventBubble({ message }: { message: ChatMessage }) {
 
 // ── Block dispatcher ──────────────────────────────────────────────────────────
 
-function Block({ block, streaming = false }: { block: ContentBlock; streaming?: boolean }) {
+function Block({ block, streaming = false, replayUntil }: { block: ContentBlock; streaming?: boolean; replayUntil?: number }) {
   switch (block.type) {
-    case 'text':     return <TextBlock content={block.content.trim()} streaming={streaming} />
+    case 'text':     return <TextBlock content={block.content.trim()} streaming={streaming} replayUntil={replayUntil} />
     case 'thinking': return <ThinkingBlock content={block.content.trim()} streaming={streaming} />
     case 'tool_call': return <ToolCallCard toolCall={block} />
     case 'compaction': return <CompactionDivider />
@@ -556,12 +556,13 @@ const mdComponents: React.ComponentProps<typeof ReactMarkdown>['components'] = {
  * in (see streamReveal). Text that is already complete when it mounts, such
  * as history, shows at once.
  */
-function TextBlock({ content, streaming }: { content: string; streaming: boolean }) {
+function TextBlock({ content, streaming, replayUntil = 0 }: { content: string; streaming: boolean; replayUntil?: number }) {
   const reduceMotion = useReducedMotion()
   const [fades] = useState(streaming)
   const active = fades && !reduceMotion
   // When each word starts fading; filled in by the fade plugin as words arrive.
-  const [timeline] = useState(createFadeTimeline)
+  // Replayed text (after a reload) is already written and shows at once.
+  const [timeline] = useState(() => createFadeTimeline(replayUntil))
   // One more render once the last fade ends, so finished words are plain text.
   const [settled, settle] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {

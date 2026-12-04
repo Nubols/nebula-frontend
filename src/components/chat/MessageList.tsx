@@ -280,7 +280,8 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
             <motion.div
               key={msg.id}
               data-message-id={msg.id}
-              initial={reduceMotion ? false : { opacity: 0, y: 3, filter: 'blur(2px)' }}
+              // A turn rejoined after a reload was already on screen: no entrance.
+              initial={reduceMotion || msg.replayUntilMs ? false : { opacity: 0, y: 3, filter: 'blur(2px)' }}
               animate={revealReady
                 ? { opacity: 1, y: 0, filter: 'blur(0px)' }
                 : { opacity: 0, y: 3, filter: 'blur(2px)' }}

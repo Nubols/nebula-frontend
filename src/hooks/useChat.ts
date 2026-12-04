@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, useCallback, useRef, useEffect } from 'react'
 import { onAppResume } from '#nubols/runtime/appResume'
+import { REPLAY_WINDOW_MS } from '#nubols/lib/streamReveal'
 import { fetchChat, streamMessage, streamHookEvents, respondInput, reconnectStream, cancelChat, fetchQueue, enqueueMessage, removeQueuedMessage, steerQueuedMessage, type QueueItem, type ReasoningEffort, type RunInfo, type SecurityMode, type Message, type SSEEvent, type ToolDisplay } from '#nubols/lib/api'
 
 // ── Content block types ───────────────────────────────────────────────────────
@@ -62,6 +63,8 @@ export interface ChatMessage {
   event?: string
   blocks: ContentBlock[]
   streaming?: boolean
+  /** After a reconnect: text arriving before this performance.now() time is a replay and shows without fading. */
+  replayUntilMs?: number
   queued?: boolean
   stopped?: boolean
   createdAtMs?: number
@@ -387,6 +390,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
                 role: 'assistant',
                 blocks: [],
                 streaming: true,
+                replayUntilMs: performance.now() + REPLAY_WINDOW_MS,
                 createdAtMs: activeRunRef.current?.started_at_ms ?? Date.now(),
               }])
               activeAssistantIdRef.current = assistantId

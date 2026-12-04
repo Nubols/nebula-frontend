@@ -20,14 +20,23 @@ interface HastText { type: 'text'; value: string }
 interface HastElement { type: 'element'; tagName: string; properties?: Record<string, unknown>; children: HastNode[] }
 type HastNode = HastText | HastElement | { type: string; children?: HastNode[] }
 
+/**
+ * After a reload the runtime replays the running turn from its start in one
+ * burst. Text that arrives this soon after reconnecting was already written,
+ * so it shows at once; only live text after it fades in.
+ */
+export const REPLAY_WINDOW_MS = 300
+
 export interface FadeTimeline {
   /** When each word starts fading in, by its position in the answer. */
   starts: number[]
   /** When the previous chunk arrived. */
   lastArrival: number | null
+  /** Words that arrive before this time (performance.now()) show without a fade. */
+  instantUntil: number
 }
 
-export const createFadeTimeline = (): FadeTimeline => ({ starts: [], lastArrival: null })
+export const createFadeTimeline = (instantUntil = 0): FadeTimeline => ({ starts: [], lastArrival: null, instantUntil })
 
 export interface WordFadeClock {
   timeline: FadeTimeline
@@ -44,6 +53,12 @@ export function scheduleNewWords(timeline: FadeTimeline, total: number, now: num
   const { starts } = timeline
   const fresh = total - starts.length
   if (fresh <= 0) return
+  if (now < timeline.instantUntil) {
+    // Replayed text: already finished fading, as if it had always been there.
+    for (let index = 0; index < fresh; index++) starts.push(now - 2 * WORD_FADE_MS)
+    timeline.lastArrival = now
+    return
+  }
   const interval = timeline.lastArrival === null ? fresh * WORD_STAGGER_MS : now - timeline.lastArrival
   const gap = Math.min(interval / fresh, MAX_WORD_GAP_MS, CHUNK_SPREAD_MS / fresh)
   // Continue after words still waiting to start, so the order and cadence hold.

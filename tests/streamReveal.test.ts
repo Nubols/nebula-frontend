@@ -91,3 +91,15 @@ test('inline code fades in as one unit; code blocks stay whole', () => {
   expect(wrapped[2].children?.[0].tagName).toBe('code')
   expect(tree.children[1].children).toEqual([code('a b c')])
 })
+
+test('text replayed right after a reconnect shows at once; live text after it fades', () => {
+  const timeline = createFadeTimeline(1000)
+  scheduleNewWords(timeline, 50, 900)
+  expect(timeline.starts.every(start => 900 - start >= WORD_FADE_MS)).toBe(true)
+  scheduleNewWords(timeline, 52, 1200)
+  expect(timeline.starts.slice(50).every(start => start >= 1200)).toBe(true)
+  // Replayed words are plain text, never wrapped in fading spans.
+  const tree = { type: 'root', children: [{ type: 'text', value: 'already written words' }] }
+  rehypeWordFade({ timeline: createFadeTimeline(5000), now: 100 })()(tree as never)
+  expect(tree.children).toEqual([{ type: 'text', value: 'already written words' }])
+})
