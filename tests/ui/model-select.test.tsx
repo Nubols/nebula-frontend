@@ -83,3 +83,19 @@ test('model search matches every term across name, slug and provider', () => {
   expect(filterModels(models, 'opencode kimi').map(model => model.slug)).toEqual(['opencode-go/kimi-k2.6'])
   expect(filterModels(models, 'claude kimi')).toEqual([])
 })
+
+test('an empty catalog reads as loading until the runtime answers, then asks for a provider', async () => {
+  const { ModelCatalogPendingContext } = await import('../../src/lib/providerConfigurationContext')
+  const noop = () => {}
+  const pending = renderToStaticMarkup(
+    <ModelCatalogPendingContext.Provider value={true}>
+      <RuntimeModelSelector models={[]} onSwitchModel={noop} onSwitchReasoningEffort={noop} />
+    </ModelCatalogPendingContext.Provider>,
+  )
+  expect(pending).toContain('Loading models')
+  expect(pending).not.toContain('Configure your provider')
+  const answered = renderToStaticMarkup(
+    <RuntimeModelSelector models={[]} onSwitchModel={noop} onSwitchReasoningEffort={noop} />,
+  )
+  expect(answered).toContain('Configure your provider')
+})

@@ -15,7 +15,7 @@ import { SearchView } from '#nubols/components/layout/SearchView'
 import { ProviderSettings, type ProviderSettingsProps } from '#nubols/components/workspace/ProviderSettings'
 import { AppearanceSettings } from '#nubols/components/workspace/AppearanceSettings'
 import { WelcomeSetup } from './WelcomeSetup'
-import { ProviderConfigurationContext } from '#nubols/lib/providerConfigurationContext'
+import { ModelCatalogPendingContext, ProviderConfigurationContext } from '#nubols/lib/providerConfigurationContext'
 import { getRuntimeHostServices } from '../../runtime/hostServices'
 import { LocalSettings } from './LocalSettings'
 import { EMPTY_PROFILE, readLocalProfile, saveLocalProfile, type LocalProfile } from '../../lib/localProfile'
@@ -193,6 +193,8 @@ export default function WorkspaceApp({
   // Until the runtime answers, show the models and default this host saw last.
   const [cachedCatalog] = useState(() => readModelCatalogCache(preferences))
   const [models, setModels]                 = useState<ModelInfo[]>(cachedCatalog.models)
+  const [catalogDefaultModel, setCatalogDefaultModel] = useState(cachedCatalog.defaultModel)
+  const [catalogLoaded, setCatalogLoaded]   = useState(false)
   const [connectedProviders, setConnectedProviders] = useState<string[]>([])
   const [agents, setAgents]               = useState<AgentInfo[]>([])
   const [mcps, setMcps]                   = useState<McpInfo[]>([])
@@ -244,6 +246,8 @@ export default function WorkspaceApp({
         : null
       setConnectedProviders(configured ? [...configured] : [])
       setModels(catalog.models.filter(model => !configured || !model.provider || configured.has(model.provider)))
+      setCatalogDefaultModel(catalog.default_model ?? '')
+      setCatalogLoaded(true)
       setAgents(current => current.map(agent => agent.name === 'Default' && !agent.model
         ? { ...agent, model: catalog.default_model }
         : agent))
@@ -268,6 +272,8 @@ export default function WorkspaceApp({
         : null
       setConnectedProviders(configured ? [...configured] : [])
       setModels(catalog.models.filter(model => !configured || !model.provider || configured.has(model.provider)))
+      setCatalogDefaultModel(catalog.default_model ?? '')
+      setCatalogLoaded(true)
       setAgents(current => current.map(agent => agent.name === 'Default' && !agent.model
         ? { ...agent, model: catalog.default_model } : agent))
     }).catch(() => {})
@@ -277,13 +283,14 @@ export default function WorkspaceApp({
   const reasoningEffort = !activeChat && reasoningEffortOverride === null
     ? inheritedEffort(agents, selectedAgent) : sessionReasoningEffort
   const model = !activeChat && modelOverride === null
-    ? inheritedModel(agents, selectedAgent) || (agents.length ? '' : cachedCatalog.defaultModel) : sessionModel
+    ? inheritedModel(agents, selectedAgent) || catalogDefaultModel : sessionModel
 
-  // Remember the loaded catalog and the Default agent's model for the next start.
-  const loadedDefaultModel = agents.length ? inheritedModel(agents, 'Default') : ''
+  // Remember the answered catalog and its default model for the next start.
+  // The default comes from the catalog itself, so it does not depend on
+  // whether /agents or /models answered first.
   useEffect(() => {
-    if (models.length && loadedDefaultModel) saveModelCatalogCache(preferences, { models, defaultModel: loadedDefaultModel })
-  }, [models, loadedDefaultModel, preferences])
+    if (catalogLoaded && models.length) saveModelCatalogCache(preferences, { models, defaultModel: catalogDefaultModel })
+  }, [catalogLoaded, models, catalogDefaultModel, preferences])
   const securityMode = !activeChat && securityModeOverride === null
     ? inheritedSecurityMode(agents, selectedAgent) : sessionSecurityMode
 
@@ -687,6 +694,7 @@ export default function WorkspaceApp({
 
   return (
     <ProviderConfigurationContext.Provider value={handleConfigureProvider}>
+    <ModelCatalogPendingContext.Provider value={!catalogLoaded}>
     <div className="relative z-[2] flex h-[var(--runtime-viewport-height,100dvh)] w-full overflow-hidden bg-transparent">
       <div data-runtime-layout aria-hidden={welcomeOpen || undefined} inert={welcomeOpen} className="relative flex h-full w-full" style={{ zIndex: 1, visibility: welcomeOpen ? 'hidden' : undefined }}>
         <Sidebar
@@ -895,6 +903,7 @@ export default function WorkspaceApp({
         onRefreshModels={refreshModels} onComplete={next => { updateProfile(next); setWelcomeOpen(false) }} />}
 
     </div>
+    </ModelCatalogPendingContext.Provider>
     </ProviderConfigurationContext.Provider>
   )
 }
