@@ -103,7 +103,7 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
                   transition={{ duration: 0.3, ease: 'easeOut' }}
                   className="min-w-0 max-w-full"
                 >
-                  <ThinkingIndicator />
+                  <ThinkingIndicator label={message.pendingCommand ? `Running ${message.pendingCommand}` : undefined} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -675,10 +675,10 @@ const CodeBlock = memo(function CodeBlock({ language, code }: { language: string
 // ── Utilities ─────────────────────────────────────────────────────────────────
 
 /** Before the first word or tool call: the same sheen as a running tool row. */
-function ThinkingIndicator() {
+function ThinkingIndicator({ label = 'Thinking' }: { label?: string }) {
   return (
-    <div role="status" aria-label="Thinking" className="py-0.5 text-sm leading-7">
-      <span className="tool-activity-running">Thinking</span>
+    <div role="status" aria-label={label} className="py-0.5 text-sm leading-7">
+      <span className="tool-activity-running">{label}</span>
     </div>
   )
 }

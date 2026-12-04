@@ -162,10 +162,23 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
     }
 
     // The scroll-to-bottom button: follow the latest message again.
+    // A tap can land while touch momentum still scrolls the view; iOS then
+    // fights every programmatic step. Hiding overflow for a frame ends the
+    // momentum before the glide starts.
+    let momentumFrame: number | null = null
     const resumeFollowing = () => {
       userDetachedRef.current = false
       pinnedToBottomRef.current = true
-      followBottom()
+      if (momentumFrame !== null) return
+      const overflow = element.style.overflowY
+      element.style.overflowY = 'hidden'
+      momentumFrame = window.requestAnimationFrame(() => {
+        momentumFrame = null
+        element.style.overflowY = overflow
+        positionRef.current = element.scrollTop
+        velocityRef.current = 0
+        followBottom()
+      })
     }
 
     updatePinnedState()
@@ -176,6 +189,10 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
     element.addEventListener('pointerdown', takeScrollControl, { passive: true })
     element.addEventListener('keydown', takeKeyboardControl)
     return () => {
+      if (momentumFrame !== null) {
+        window.cancelAnimationFrame(momentumFrame)
+        element.style.overflowY = ''
+      }
       element.removeEventListener(FOLLOW_BOTTOM_EVENT, resumeFollowing)
       element.removeEventListener('scroll', updatePinnedState)
       element.removeEventListener('wheel', takeUpwardWheelControl)

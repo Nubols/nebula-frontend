@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '#nubols/lib/utils'
 import { floatingSurfaceVariants } from './floating-variants'
 
@@ -24,11 +24,27 @@ export interface HoverMenuItem {
 }
 
 const CLOSE_DELAY_MS = 180
+const DRILL_IN_QUERY = '(max-width: 639px), (hover: none)'
+
+/** Phones and touch screens have no room or hover for side flyouts. */
+function useDrillIn(): boolean {
+  const [drillIn, setDrillIn] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(DRILL_IN_QUERY).matches === true)
+  useEffect(() => {
+    const query = window.matchMedia?.(DRILL_IN_QUERY)
+    if (!query) return
+    const update = () => setDrillIn(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return drillIn
+}
 
 /**
  * A menu whose items can open a flyout to the right on hover or click, like
  * desktop app menus. Flyouts can nest. `onDone` runs after an action so the
- * owner can close the whole menu.
+ * owner can close the whole menu. On phones and touch screens a flyout opens
+ * in place of the menu instead, with a row that goes back.
  */
 export function HoverMenu({ items, onDone, className, flyoutAlign = 'top' }: {
   items: HoverMenuItem[]
@@ -38,6 +54,8 @@ export function HoverMenu({ items, onDone, className, flyoutAlign = 'top' }: {
   flyoutAlign?: 'top' | 'bottom'
 }) {
   const [open, setOpen] = useState<number | null>(null)
+  const [drilled, setDrilled] = useState<number | null>(null)
+  const drillIn = useDrillIn()
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closeTimer.current), [])
   const show = (index: number | null) => { clearTimeout(closeTimer.current); setOpen(index) }
@@ -46,46 +64,84 @@ export function HoverMenu({ items, onDone, className, flyoutAlign = 'top' }: {
     closeTimer.current = setTimeout(() => setOpen(null), CLOSE_DELAY_MS)
   }
 
+  const drilledItem = drillIn && drilled !== null ? items[drilled] : undefined
+  if (drilledItem) {
+    return (
+      <div role="menu" className={cn('flex min-w-0 flex-col', className)}>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => setDrilled(null)}
+          className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[12px] text-[var(--color-text-primary)] outline-none transition-colors hover:bg-[var(--color-surface-menu-hover)] focus-visible:bg-[var(--color-surface-menu-hover)]"
+        >
+          <ChevronLeft size={14} className="shrink-0 text-[var(--color-text-muted)]" />
+          <span className="min-w-0 flex-1 truncate font-medium">{drilledItem.label}</span>
+        </button>
+        <div role="separator" className="mx-1 my-1 h-px bg-[var(--color-border-subtle)]" />
+        <div className="min-w-0 max-w-full overflow-x-hidden">
+          {drilledItem.panel ?? <HoverMenu items={drilledItem.submenu ?? []} onDone={onDone} flyoutAlign={flyoutAlign} />}
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div role="menu" className={cn('flex flex-col', className)} onPointerLeave={hideSoon}>
+    <div role="menu" className={cn('flex flex-col', className)} onPointerLeave={drillIn ? undefined : hideSoon}>
       {items.map((item, index) => {
         const flyout = Boolean(item.submenu?.length || item.panel)
         const expanded = open === index
         return (
-          <div key={item.label} className="relative" onPointerEnter={() => (flyout ? show(index) : show(null))}>
+          <div key={item.label} className="relative" onPointerEnter={drillIn ? undefined : () => (flyout ? show(index) : show(null))}>
             {item.separated && <div role="separator" className="mx-1 my-1 h-px bg-[var(--color-border-subtle)]" />}
-            <button
-              type="button"
-              role="menuitem"
-              aria-haspopup={flyout ? 'menu' : undefined}
-              aria-expanded={flyout ? expanded : undefined}
-              disabled={item.disabled}
-              onClick={() => {
-                if (flyout && !item.onSelect) { show(expanded ? null : index); return }
-                item.onSelect?.()
-                onDone()
-              }}
-              onKeyDown={event => {
-                if (flyout && event.key === 'ArrowRight') { event.preventDefault(); show(index) }
-                if (event.key === 'ArrowLeft' || event.key === 'Escape') { if (expanded) { event.stopPropagation(); show(null) } }
-              }}
-              className={cn(
-                'flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[12px] outline-none transition-colors disabled:pointer-events-none disabled:text-[var(--color-text-disabled)]',
-                item.tone === 'danger'
-                  ? 'text-[var(--color-status-danger)] hover:bg-[var(--color-status-danger-surface-muted)] hover:text-[var(--color-status-danger-strong)]'
-                  : cn(
-                    'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-menu-hover)] hover:text-[var(--color-text-primary)] focus-visible:bg-[var(--color-surface-menu-hover)]',
-                    expanded && 'bg-[var(--color-surface-menu-hover)] text-[var(--color-text-primary)]',
-                  ),
+            <div className="flex items-center">
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup={flyout ? 'menu' : undefined}
+                aria-expanded={flyout ? expanded : undefined}
+                disabled={item.disabled}
+                onClick={() => {
+                  if (flyout && !item.onSelect) {
+                    if (drillIn) setDrilled(index)
+                    else show(expanded ? null : index)
+                    return
+                  }
+                  item.onSelect?.()
+                  onDone()
+                }}
+                onKeyDown={event => {
+                  if (flyout && event.key === 'ArrowRight') { event.preventDefault(); show(index) }
+                  if (event.key === 'ArrowLeft' || event.key === 'Escape') { if (expanded) { event.stopPropagation(); show(null) } }
+                }}
+                className={cn(
+                  'flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[12px] outline-none transition-colors disabled:pointer-events-none disabled:text-[var(--color-text-disabled)]',
+                  item.tone === 'danger'
+                    ? 'text-[var(--color-status-danger)] hover:bg-[var(--color-status-danger-surface-muted)] hover:text-[var(--color-status-danger-strong)]'
+                    : cn(
+                      'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-menu-hover)] hover:text-[var(--color-text-primary)] focus-visible:bg-[var(--color-surface-menu-hover)]',
+                      expanded && 'bg-[var(--color-surface-menu-hover)] text-[var(--color-text-primary)]',
+                    ),
+                )}
+              >
+                {item.icon && <span className="flex size-5 shrink-0 items-center justify-center text-[var(--color-text-muted)]">{item.icon}</span>}
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {item.detail && <span className="shrink-0 text-[11px] text-[var(--color-text-disabled)]">{item.detail}</span>}
+                {item.active && <Check size={13} aria-label="Current" className="shrink-0 text-[var(--color-text-secondary)]" />}
+                {flyout && !(drillIn && item.onSelect) && <ChevronRight size={13} className="shrink-0 text-[var(--color-text-disabled)]" />}
+              </button>
+              {/* Selectable items with details: the row selects, the chevron opens the details. */}
+              {flyout && drillIn && item.onSelect && (
+                <button
+                  type="button"
+                  aria-label={`Details for ${item.label}`}
+                  onClick={() => setDrilled(index)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-text-disabled)] outline-none hover:bg-[var(--color-surface-menu-hover)] hover:text-[var(--color-text-primary)] focus-visible:bg-[var(--color-surface-menu-hover)]"
+                >
+                  <ChevronRight size={13} />
+                </button>
               )}
-            >
-              {item.icon && <span className="flex size-5 shrink-0 items-center justify-center text-[var(--color-text-muted)]">{item.icon}</span>}
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.detail && <span className="shrink-0 text-[11px] text-[var(--color-text-disabled)]">{item.detail}</span>}
-              {item.active && <Check size={13} aria-label="Current" className="shrink-0 text-[var(--color-text-secondary)]" />}
-              {flyout && <ChevronRight size={13} className="shrink-0 text-[var(--color-text-disabled)]" />}
-            </button>
-            {flyout && expanded && (
+            </div>
+            {flyout && expanded && !drillIn && (
               <Flyout align={flyoutAlign} onPointerEnter={() => show(index)}>
                 {item.panel ?? <HoverMenu items={item.submenu ?? []} onDone={onDone} flyoutAlign={flyoutAlign} />}
               </Flyout>

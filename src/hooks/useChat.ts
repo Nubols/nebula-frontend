@@ -46,6 +46,9 @@ function noticeBlock(message: Message): NoticeBlock {
 }
 
 export interface ChatMessage {
+  /** Shown while a reply has no content yet, in place of "Thinking": the
+   *  slash command it waits on. */
+  pendingCommand?: string
   /** Persisted final reply anchor when retaining an execution-ordered live turn. */
   forkContent?: string
   forkCreatedAtMs?: number
@@ -565,6 +568,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
     const assistantMsg: ChatMessage = {
       id: assistantId, role: 'assistant', blocks: [], streaming: true,
       createdAtMs: startedAtMs,
+      pendingCommand: userMsg.commandInput ? text.trim().split(/\s/, 1)[0] : undefined,
     }
 
     let editAccepted = false
