@@ -82,3 +82,14 @@ test('scoped rule refresh is a deferral, while real tool errors remain failures'
   expect(isRulesDeferral({ status: 'rules_changed', error: 'Unexpected result' })).toBe(false)
   expect(isRulesDeferral(null)).toBe(false)
 })
+
+test('a command or terminal still running after it returns is not called finished', () => {
+  expect(toolActivityDescription('terminal', { action: 'start', name: 'bash-3' }, 'complete', { running: true, terminal: 'bash-3', output: '' }))
+    .toBe('Running in terminal: bash-3')
+  expect(toolActivityDescription('terminal', { action: 'start', name: 'build' }, 'complete', { running: false, terminal: 'build' }))
+    .toBe('Ran in terminal: build')
+  expect(toolActivityDescription('terminal', { action: 'read', name: 'build' }, 'running')).toBe('Reading terminal: build')
+  expect(toolActivityDescription('terminal', { action: 'list' }, 'complete')).toBe('Listed terminals')
+  expect(toolActivityDescription('bash', { cmd: 'bun test' }, 'complete', { running: true, terminal: 'bash-1', output: '' }))
+    .toBe('Running in background: bun test')
+})

@@ -45,7 +45,7 @@ export const ToolCallCard = memo(function ToolCallCard({ toolCall }: { toolCall:
   const deferred = isRulesDeferral(toolCall.result)
   const failed = !deferred && toolResultFailed(toolCall.result)
   const activityState = pending ? 'running' : failed ? 'failed' : 'complete'
-  const activity = deferred ? 'Project rules updated · tool deferred' : toolActivityDescription(toolCall.name, toolCall.args, activityState)
+  const activity = deferred ? 'Project rules updated · tool deferred' : toolActivityDescription(toolCall.name, toolCall.args, activityState, toolCall.result)
   const editDiffLines = useMemo(() => display.kind === 'edit'
     ? effectiveChange?.patch ? parseUnifiedDiff(effectiveChange.patch) : legacyEditDiff(toolCall.args)
     : [], [display.kind, effectiveChange, toolCall.args])
@@ -442,7 +442,7 @@ export const ToolGroupRow = memo(function ToolGroupRow({ kind, blocks }: { kind:
   // The same call repeated reads as that call; anything else, as a summary.
   const last = blocks[blocks.length - 1]
   const single = singleTarget(blocks)
-  const label = single ? toolActivityDescription(last.name, last.args, 'complete') : toolGroupSummary(kind, blocks)
+  const label = single ? toolActivityDescription(last.name, last.args, 'complete', last.result) : toolGroupSummary(kind, blocks)
   const Icon = single ? toolIconFor(last.name) : kind === 'edit' ? FilePenLine : FileSearch
   return (
     <div data-tool-group={kind} className="my-1 w-full min-w-0 max-w-full text-sm leading-7">

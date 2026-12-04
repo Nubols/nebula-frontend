@@ -79,8 +79,11 @@ export function toolActivityDescription(
   name: string,
   args: Record<string, unknown>,
   state: ToolActivityState,
+  result?: Record<string, unknown>,
 ): string {
   const normalized = normalizedToolName(name)
+  // A command or terminal that returned while its process keeps running.
+  const stillRunning = state === 'complete' && result?.running === true
   const running = state === 'running'
   const failed = state === 'failed'
   const prefix = (active: string, complete: string, failure: string) =>
@@ -88,7 +91,24 @@ export function toolActivityDescription(
   const withTarget = (verb: string, target: string) => target ? `${verb}: ${target}` : verb
 
   if (normalized === 'bash' || normalized === 'shell') {
+    if (stillRunning) return withTarget('Running in background', commandArg(args))
     return withTarget(prefix('Running command', 'Ran command', 'Command failed'), commandArg(args))
+  }
+  if (normalized === 'terminal') {
+    const terminal = stringArg(args, 'name') || (typeof result?.terminal === 'string' ? result.terminal : '')
+    switch (stringArg(args, 'action')) {
+      case 'start':
+        if (stillRunning) return withTarget('Running in terminal', terminal || commandArg(args))
+        return withTarget(prefix('Starting terminal', 'Ran in terminal', 'Could not start terminal'), terminal || commandArg(args))
+      case 'send':
+        return withTarget(prefix('Typing in terminal', 'Typed in terminal', 'Could not type in terminal'), terminal)
+      case 'read':
+        return withTarget(prefix('Reading terminal', 'Read terminal', 'Could not read terminal'), terminal)
+      case 'list':
+        return prefix('Listing terminals', 'Listed terminals', 'Could not list terminals')
+      case 'close':
+        return withTarget(prefix('Closing terminal', 'Closed terminal', 'Could not close terminal'), terminal)
+    }
   }
   if (normalized === 'create_subagent') {
     return withTarget(prefix('Creating subagent', 'Created subagent', 'Could not create subagent'), stringArg(args, 'name') || stringArg(args, 'task'))

@@ -63,7 +63,7 @@ export function TurnChangeSummary({
             >
               <span className="flex min-h-10 min-w-0 items-center gap-2 px-3 py-2">
                 <FileCode2 size={14} className="shrink-0 text-[var(--color-text-subtle)]" />
-                <span className="min-w-0 flex-1 truncate text-xs text-[var(--color-text-secondary)] group-hover/changed-file:text-[var(--color-text-primary)]">{file.path}</span>
+                <FilePathLabel path={file.path} />
                 <span className="shrink-0 font-mono text-xs text-[var(--color-status-success)]">+{file.additions}</span>
                 <span className="shrink-0 font-mono text-xs text-[var(--color-status-danger)]">−{file.removals}</span>
                 <ChevronRight size={14} className="shrink-0 text-[var(--color-text-disabled)]" />
@@ -73,5 +73,23 @@ export function TurnChangeSummary({
         })}
       </div>
     </section>
+  )
+}
+
+// The file name always shows; a long directory is cut from its start, so the
+// end of the path (the part that tells files apart) stays readable.
+function FilePathLabel({ path }: { path: string }) {
+  const slash = path.lastIndexOf('/')
+  const directory = slash >= 0 ? path.slice(0, slash + 1) : ''
+  const name = slash >= 0 ? path.slice(slash + 1) : path
+  return (
+    <span title={path} className="flex min-w-0 flex-1 text-xs text-[var(--color-text-secondary)] group-hover/changed-file:text-[var(--color-text-primary)]">
+      {directory && (
+        <span className="min-w-0 shrink truncate text-[var(--color-text-subtle)] [direction:rtl]">
+          <bdi>{directory}</bdi>
+        </span>
+      )}
+      <span className="max-w-full shrink-0 truncate">{name}</span>
+    </span>
   )
 }
