@@ -4,7 +4,9 @@ import { CheckCircle2, Globe2, Plus, Save, Terminal, Trash2, X } from 'lucide-re
 import { ContextSelect } from '#nubols/components/ui/context-select'
 import { Button, IconButton } from '#nubols/components/ui/button'
 import { ContentContainer, PageHeader } from '#nubols/components/ui/layout'
-import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentIdentity, DocumentSection, DocumentSettingsGroupTitle, DocumentSettingsRow } from '#nubols/components/ui/document-editor'
+import { HelpHint } from '#nubols/components/ui/help-hint'
+import { capabilityHelp } from '#nubols/lib/capabilityHelp'
+import { DocumentBody, DocumentEditor, DocumentField, DocumentIdentity, DocumentLayout, DocumentPanel, DocumentPanelGroup, DocumentSection } from '#nubols/components/ui/document-editor'
 import { Tabs, TabsList, TabsTrigger } from '#nubols/components/ui/tabs'
 import { capabilityKinds, capabilityMetadata, type CapabilityKind } from '../ui/capability-metadata'
 import { MetadataChip } from '../ui/metadata-chip'
@@ -239,8 +241,10 @@ export function ConnectionsView({ mcps, onRefresh }: Props) {
       transition={reduceMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
     >
       <PageHeader
-        title={creating ? `${editing ? 'Edit' : 'Create'} ${singular}` : 'Capabilities'}
-        description={creating ? 'Saved in this workspace. Organization publishing can be added without changing this format.' : 'Build the tools, knowledge, automation, and rules available to your agents.'}
+        title={creating
+          ? <span className="inline-flex items-center gap-1.5">{`${editing ? 'Edit' : 'Create'} ${singular}`}<HelpHint label={capabilityHelp[tab].question}>{capabilityHelp[tab].text}</HelpHint></span>
+          : 'Capabilities'}
+        description={creating ? undefined : 'Build the tools, knowledge, automation, and rules available to your agents.'}
         withBackdrop={!creating}
         action={creating
           ? <div className="flex items-center gap-2"><Button variant="primary" disabled={saving || !hasChanges} onClick={submit} className="gap-1.5"><Save size={13} />{saving ? 'Saving…' : editing ? 'Save changes' : `Save ${singular}`}</Button><IconButton label="Close capability editor" variant="primary" onClick={closeEditor}><X size={15} /></IconButton></div>
@@ -255,53 +259,63 @@ export function ConnectionsView({ mcps, onRefresh }: Props) {
         </TabsList>
       </Tabs>}
 
-      {creating && <DocumentEditor className="mb-5 flex min-h-[calc(100dvh-10rem)] flex-col">
-        <DocumentIdentity
-          name={name}
-          description={description}
-          showDescription={tab === 'mcps' || tab === 'skills'}
-          nameDisabled={Boolean(editing)}
-          onNameChange={setName}
-          onDescriptionChange={setDescription}
-        />
-        {editing && activeItem && <CapabilityStatus tab={tab} item={activeItem} />}
-
-        {tab !== 'mcps' && <DocumentSection className="flex min-h-[16rem] flex-1 flex-col" title={tab === 'hooks' || tab === 'commands' ? 'Prompt template' : tab === 'rules' ? 'Rule content' : 'Instructions'}>
-          <DocumentBody
-            value={content}
-            onChange={event => setContent(event.target.value)}
-            placeholder={tab === 'hooks' ? 'Describe what the agent should do when this hook runs.' : tab === 'commands' ? '---\ndescription: Review a file\n---\nReview $ARGUMENTS for bugs. Current changes:\n!`git diff --stat`' : tab === 'rules' ? 'Write the rule here.' : 'Describe how the agent should use this skill.'}
-            className={cn('h-auto max-h-none flex-1', tab === 'commands' && 'font-mono')}
+      {creating && <DocumentEditor className="mb-5">
+        <DocumentLayout aside={tab === 'mcps' ? <DocumentPanel>
+          <DocumentPanelGroup title="Tools">
+            <DocumentField title="Included tools" description="Allowlist, one tool per line."><textarea value={includeText} onChange={e => setIncludeText(e.target.value)} className={cn(inputClass, 'min-h-24 font-mono leading-5')} placeholder="All tools" /></DocumentField>
+            <DocumentField title="Excluded tools" description="Denylist, one tool per line."><textarea value={excludeText} onChange={e => setExcludeText(e.target.value)} className={cn(inputClass, 'min-h-24 font-mono leading-5')} placeholder="No tools" /></DocumentField>
+          </DocumentPanelGroup>
+          <DocumentPanelGroup title="Sessions">
+            <DocumentField title="Default sessions" description="Whether new sessions load this MCP automatically."><Checkbox appearance="field" checked={excluded} onChange={e => setExcluded(e.target.checked)} label="Exclude by default" /></DocumentField>
+          </DocumentPanelGroup>
+        </DocumentPanel> : tab === 'hooks' ? <DocumentPanel>
+          <DocumentPanelGroup title="Trigger">
+            <DocumentField title="Event" description="The event source that starts this hook."><ContextSelect appearance="row" value={event} onChange={setEvent} ariaLabel="Hook event" options={[{ value: 'webhook', label: 'Webhook' }, { value: 'cron', label: 'Cron' }, { value: 'telegram', label: 'Telegram' }, { value: 'file', label: 'File' }]} contentWidth="w-72" side="bottom" /></DocumentField>
+            {(event === 'webhook' || event === 'file') && <DocumentField title="Path" description={event === 'webhook' ? 'The incoming webhook route.' : 'The file path to watch.'}><input value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} placeholder={event === 'webhook' ? '/webhook/github' : '/tmp/nubols-trigger'} /></DocumentField>}
+            {event === 'webhook' && <DocumentField title="HMAC secret" description="Secret or environment reference used to verify requests."><input value={secret} onChange={e => setSecret(e.target.value)} className={inputClass} placeholder="$GITHUB_WEBHOOK_SECRET" /></DocumentField>}
+            {event === 'cron' && <div className="grid grid-cols-2 gap-3">
+              <DocumentField title="Interval"><input value={every} onChange={e => setEvery(e.target.value)} className={inputClass} placeholder="30m" /></DocumentField>
+              <DocumentField title="Time of day"><input value={at} onChange={e => setAt(e.target.value)} className={inputClass} placeholder="09:00" /></DocumentField>
+            </div>}
+            {event === 'telegram' && <DocumentField title="Telegram token" description="Bot token or environment reference."><input value={telegramToken} onChange={e => setTelegramToken(e.target.value)} className={inputClass} placeholder="$TELEGRAM_BOT_TOKEN" /></DocumentField>}
+            <DocumentField title="Payload filter" description="Optional JSON conditions for incoming events."><textarea value={filterJson} onChange={e => setFilterJson(e.target.value)} className={cn(inputClass, 'min-h-20 font-mono leading-5')} placeholder={'{\n  "ref": "refs/heads/main"\n}'} /></DocumentField>
+          </DocumentPanelGroup>
+          <DocumentPanelGroup title="Sessions">
+            <DocumentField title="Default session" description="Also fire this hook in the default session."><Checkbox appearance="field" checked={hookDefault} onChange={e => setHookDefault(e.target.checked)} label="Enabled" /></DocumentField>
+          </DocumentPanelGroup>
+        </DocumentPanel> : undefined}>
+          <DocumentIdentity
+            name={name}
+            description={description}
+            showDescription={tab === 'mcps' || tab === 'skills'}
+            nameDisabled={Boolean(editing)}
+            onNameChange={setName}
+            onDescriptionChange={setDescription}
           />
-        </DocumentSection>}
+          {editing && activeItem && <CapabilityStatus tab={tab} item={activeItem} />}
 
-        {(tab === 'mcps' || tab === 'hooks') && <DocumentAdvanced>
-          <DocumentSettingsGroupTitle>{tab === 'mcps' ? 'Connection' : 'Trigger'}</DocumentSettingsGroupTitle>
-          {tab === 'mcps' && <>
-            <DocumentSettingsRow title="Transport" description="How Nubols connects to this MCP server.">
-              <ContextSelect appearance="row" value={transport} onChange={setTransport} ariaLabel="MCP transport" options={[{ value: 'http', label: 'HTTP', icon: <Globe2 size={14} /> }, { value: 'stdio', label: 'Local process', icon: <Terminal size={14} /> }]} contentWidth="w-52" side="bottom" />
-            </DocumentSettingsRow>
-            <DocumentSettingsRow title={transport === 'http' ? 'Server URL' : 'Launch command'} description={transport === 'http' ? 'The MCP endpoint used for requests.' : 'The local process and arguments to start.'} className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]">
-              <input value={detail} onChange={e => setDetail(e.target.value)} className={cn(inputClass, 'font-mono')} placeholder={transport === 'http' ? 'https://example.com/mcp' : 'python3 .nubols/servers/example.py'} />
-            </DocumentSettingsRow>
-            <DocumentSettingsRow title={transport === 'http' ? 'HTTP headers' : 'Environment variables'} description="Optional JSON object passed to the connection." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]">
-              <textarea value={transport === 'http' ? headersJson : envJson} onChange={e => transport === 'http' ? setHeadersJson(e.target.value) : setEnvJson(e.target.value)} className={cn(inputClass, 'min-h-20 resize-none font-mono leading-5')} placeholder={transport === 'http' ? '{\n  "Authorization": "Bearer $TOKEN"\n}' : '{\n  "API_TOKEN": "$API_TOKEN"\n}'} />
-            </DocumentSettingsRow>
-            <DocumentSettingsRow title="Included tools" description="Optional allowlist, one tool per line." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><textarea value={includeText} onChange={e => setIncludeText(e.target.value)} className={cn(inputClass, 'min-h-20 resize-none font-mono leading-5')} placeholder="All tools" /></DocumentSettingsRow>
-            <DocumentSettingsRow title="Excluded tools" description="Optional denylist, one tool per line." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><textarea value={excludeText} onChange={e => setExcludeText(e.target.value)} className={cn(inputClass, 'min-h-20 resize-none font-mono leading-5')} placeholder="No tools" /></DocumentSettingsRow>
-            <DocumentSettingsRow title="Default sessions" description="Choose whether new sessions load this MCP automatically."><Checkbox appearance="field" className="w-full sm:w-52" checked={excluded} onChange={e => setExcluded(e.target.checked)} label="Exclude by default" /></DocumentSettingsRow>
-          </>}
-          {tab === 'hooks' && <>
-            <DocumentSettingsRow title="Event" description="The event source that starts this hook."><ContextSelect appearance="row" value={event} onChange={setEvent} ariaLabel="Hook event" options={[{ value: 'webhook', label: 'Webhook' }, { value: 'cron', label: 'Cron' }, { value: 'telegram', label: 'Telegram' }, { value: 'file', label: 'File' }]} side="bottom" /></DocumentSettingsRow>
-            {(event === 'webhook' || event === 'file') && <DocumentSettingsRow title="Path" description={event === 'webhook' ? 'The incoming webhook route.' : 'The file path to watch.'} className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={detail} onChange={e => setDetail(e.target.value)} className={inputClass} placeholder={event === 'webhook' ? '/webhook/github' : '/tmp/nubols-trigger'} /></DocumentSettingsRow>}
-            {event === 'webhook' && <DocumentSettingsRow title="HMAC secret" description="Secret or environment reference used to verify requests." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={secret} onChange={e => setSecret(e.target.value)} className={inputClass} placeholder="$GITHUB_WEBHOOK_SECRET" /></DocumentSettingsRow>}
-            {event === 'cron' && <><DocumentSettingsRow title="Interval" description="How often this hook runs."><input value={every} onChange={e => setEvery(e.target.value)} className={inputClass} placeholder="30m" /></DocumentSettingsRow><DocumentSettingsRow title="Time of day" description="Optional daily execution time."><input value={at} onChange={e => setAt(e.target.value)} className={inputClass} placeholder="09:00" /></DocumentSettingsRow></>}
-            {event === 'telegram' && <DocumentSettingsRow title="Telegram token" description="Bot token or environment reference." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><input value={telegramToken} onChange={e => setTelegramToken(e.target.value)} className={inputClass} placeholder="$TELEGRAM_BOT_TOKEN" /></DocumentSettingsRow>}
-            <DocumentSettingsRow title="Default session" description="Also fire this hook in the default session."><Checkbox appearance="field" className="w-full sm:w-52" checked={hookDefault} onChange={e => setHookDefault(e.target.checked)} label="Enabled" /></DocumentSettingsRow>
-            <DocumentSettingsRow title="Payload filter" description="Optional JSON conditions for incoming events." className="sm:grid-cols-[minmax(0,1fr)_minmax(20rem,0.72fr)]"><textarea value={filterJson} onChange={e => setFilterJson(e.target.value)} className={cn(inputClass, 'min-h-20 resize-none font-mono leading-5')} placeholder={'{\n  "ref": "refs/heads/main"\n}'} /></DocumentSettingsRow>
-          </>}
-        </DocumentAdvanced>}
-        {(editing || feedback) && <div className="mt-5 flex items-center gap-3">{editing && <Button variant="danger" disabled={saving} onClick={removeCurrent} className="gap-1.5"><Trash2 size={13} />{confirmDelete ? 'Confirm delete' : 'Delete'}</Button>}<p className="text-[12px] text-[var(--color-status-danger)]">{feedback}</p></div>}
+          {tab === 'mcps' ? <DocumentSection title="Connection">
+            <div className="grid gap-x-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <DocumentField title="Transport">
+                <ContextSelect appearance="row" value={transport} onChange={setTransport} ariaLabel="MCP transport" options={[{ value: 'http', label: 'HTTP', icon: <Globe2 size={14} /> }, { value: 'stdio', label: 'Local process', icon: <Terminal size={14} /> }]} contentWidth="w-52" side="bottom" />
+              </DocumentField>
+              <DocumentField title={transport === 'http' ? 'Server URL' : 'Launch command'}>
+                <input value={detail} onChange={e => setDetail(e.target.value)} className={cn(inputClass, 'font-mono')} placeholder={transport === 'http' ? 'https://example.com/mcp' : 'python3 .nubols/servers/example.py'} />
+              </DocumentField>
+            </div>
+            <DocumentField title={transport === 'http' ? 'HTTP headers' : 'Environment variables'} description="Optional JSON object passed to the connection.">
+              <textarea value={transport === 'http' ? headersJson : envJson} onChange={e => transport === 'http' ? setHeadersJson(e.target.value) : setEnvJson(e.target.value)} className={cn(inputClass, 'min-h-28 font-mono leading-5')} placeholder={transport === 'http' ? '{\n  "Authorization": "Bearer $TOKEN"\n}' : '{\n  "API_TOKEN": "$API_TOKEN"\n}'} />
+            </DocumentField>
+          </DocumentSection> : <DocumentSection title={tab === 'hooks' || tab === 'commands' ? 'Prompt template' : tab === 'rules' ? 'Rule content' : 'Instructions'}>
+            <DocumentBody
+              value={content}
+              onChange={event => setContent(event.target.value)}
+              placeholder={tab === 'hooks' ? 'Describe what the agent should do when this hook runs.' : tab === 'commands' ? '---\ndescription: Review a file\n---\nReview $ARGUMENTS for bugs. Current changes:\n!`git diff --stat`' : tab === 'rules' ? 'Write the rule here.' : 'Describe how the agent should use this skill.'}
+              className={cn(tab === 'commands' && 'font-mono')}
+            />
+          </DocumentSection>}
+          {(editing || feedback) && <div className="mt-5 flex items-center gap-3">{editing && <Button variant="danger" disabled={saving} onClick={removeCurrent} className="gap-1.5"><Trash2 size={13} />{confirmDelete ? 'Confirm delete' : 'Delete'}</Button>}<p className="text-[12px] text-[var(--color-status-danger)]">{feedback}</p></div>}
+        </DocumentLayout>
       </DocumentEditor>}
 
       {!creating && <div key={tab} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

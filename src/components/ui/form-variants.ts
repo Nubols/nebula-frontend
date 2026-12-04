@@ -48,7 +48,7 @@ export const checkboxLabelVariants = cva(
     variants: {
       appearance: {
         plain: 'items-start',
-        field: 'h-[var(--control-height-field)] items-center rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 hover:bg-[var(--color-surface-field-focus)]',
+        field: 'ui-border-control h-[var(--control-height-field)] items-center rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 hover:bg-[var(--color-surface-field-focus)]',
       },
     },
     defaultVariants: { appearance: 'plain' },

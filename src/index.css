@@ -1470,3 +1470,16 @@ html[data-theme='light'] .usage-column-track-active { background: rgb(0 0 0 / 6%
   overflow-y: hidden;
   padding: 0.25rem 0;
 }
+
+/* Document editors: settings beside the document once the editor itself is
+   wide enough. Unlayered, so a host's own utilities (such as grid-cols-1)
+   cannot override it, whatever order the stylesheets load in. */
+.document-layout-frame { container-type: inline-size; }
+.document-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+@container (min-width: 40rem) {
+  .document-layout { grid-template-columns: minmax(0, 1fr) minmax(15rem, min(21rem, 42%)); }
+  .document-layout > aside { align-self: start; }
+}
+@container (min-width: 60rem) {
+  .document-layout { column-gap: 2.5rem; }
+}
