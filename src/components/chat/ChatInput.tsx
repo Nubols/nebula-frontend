@@ -75,7 +75,7 @@ function QueueList({ items, onSteer, onTakeBack }: {
             ? <span className="shrink-0 text-[11px] text-[var(--color-text-muted)]">Next</span>
             : (
               <>
-                <button type="button" onClick={() => onSteer?.(item.id)} title="Stop the current reply and send this now"
+                <button type="button" onClick={() => onSteer?.(item.id)} title="Send this into the current reply now, without stopping it"
                   className="shrink-0 rounded-md px-2 py-0.5 text-[11px] text-[var(--color-text-muted)] hover:bg-white/[0.07] hover:text-[var(--color-text-primary)]">
                   Steer
                 </button>

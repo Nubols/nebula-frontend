@@ -37,6 +37,7 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
   const latestAssistantId = [...messages].reverse().find(message => message.role === 'assistant')?.id
   const lastUserIndex = messages.map(message => message.role).lastIndexOf('user')
   const editableUserId = lastUserIndex >= 0 && messages[lastUserIndex].historyStartIndex !== undefined && !messages[lastUserIndex].commandInput &&
+    !messages[lastUserIndex].steered &&
     !messages.slice(lastUserIndex + 1).some(message => message.blocks.some(block => block.type === 'tool_call'))
     ? messages[lastUserIndex].id : undefined
   const messageIds = messages.map(message => message.id).join('\u0000')
@@ -265,7 +266,8 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
         {messages.map((msg, index) => {
           const previous = messages[index - 1]
           if (msg.role === 'assistant' && msg.blocks.length === 0 && previous?.event === 'compaction') return null
-          const startsTurn = msg.role === 'assistant' && previous?.role === 'user' &&
+          // A steered message joins the running turn: it never starts one.
+          const startsTurn = msg.role === 'assistant' && previous?.role === 'user' && !previous.steered &&
             (!previous.commandInput || msg.blocks.length > 0)
           let turnCompletedAtMs: number | undefined
           let turnWorking = false
@@ -273,7 +275,7 @@ export function MessageList({ messages, chatName, cwd, onFork, onEdit, onOpenRev
             const candidates: number[] = []
             for (let cursor = index; cursor < messages.length; cursor++) {
               const candidate = messages[cursor]
-              if (cursor > index && candidate.role === 'user') break
+              if (cursor > index && candidate.role === 'user' && !candidate.steered) break
               if (candidate.streaming) turnWorking = true
               if (candidate.completedAtMs) candidates.push(candidate.completedAtMs)
               else if (candidate.createdAtMs) candidates.push(candidate.createdAtMs)
