@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentField, DocumentIdentity, DocumentLayout, DocumentPanel, DocumentPanelGroup, DocumentSection } from '../../src/components/ui/document-editor'
 
 describe('document editor primitives', () => {
-  test('renders borderless identity fields and a focused writing surface', () => {
+  test('renders borderless identity fields and a bordered, scrolling writing surface', () => {
     const html = renderToStaticMarkup(
       <DocumentEditor>
         <DocumentIdentity name="" description="" onNameChange={() => {}} onDescriptionChange={() => {}} />
@@ -19,7 +19,7 @@ describe('document editor primitives', () => {
     expect(html).toContain('placeholder="Description..."')
     expect(html).toContain('placeholder="Describe the role."')
     expect(html).toContain('resize-none')
-    expect(html).toContain('field-sizing:content')
+    expect(html).toContain('overflow-y-auto')
     expect(html).not.toContain('Advanced settings')
     expect(html).not.toContain('ui-border-surface')
   })

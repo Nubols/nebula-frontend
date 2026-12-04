@@ -75,7 +75,7 @@ export const DocumentBody = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribut
     <textarea
       ref={ref}
       className={cn(
-        'block min-h-[16rem] w-full resize-none overflow-y-auto [field-sizing:content] border-0 bg-transparent px-0 py-1 text-[13px] leading-6 text-[var(--color-text-primary)] outline-none [scrollbar-color:rgba(255,255,255,0.14)_transparent] [scrollbar-width:thin] placeholder:text-[var(--color-text-disabled)]',
+        'ui-border-control block h-[clamp(14rem,calc(100dvh-26rem),40rem)] w-full resize-none overflow-y-auto rounded-[var(--radius-control)] bg-[var(--color-surface-input)] px-3.5 py-3 text-[13px] leading-6 text-[var(--color-text-primary)] outline-none focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1 [scrollbar-color:rgba(255,255,255,0.14)_transparent] [scrollbar-width:thin] placeholder:text-[var(--color-text-disabled)]',
         className,
       )}
       {...props}
