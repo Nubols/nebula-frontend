@@ -547,7 +547,7 @@ function AgentBuilder({
           onNameChange={value => onUpdate('name', value)}
           onDescriptionChange={value => onUpdate('description', value)}
         />
-        <DocumentSection title="Instructions">
+        <DocumentSection title="Instructions" className="flex flex-1 flex-col">
           <DocumentBody value={draft.prompt} onChange={event => onUpdate('prompt', event.target.value)} placeholder="Describe the agent's role, goals, and boundaries." />
         </DocumentSection>
         {feedback && <p className="mt-5 text-[12px] text-[var(--color-status-danger)]">{feedback}</p>}

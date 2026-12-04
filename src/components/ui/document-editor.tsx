@@ -75,7 +75,9 @@ export const DocumentBody = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribut
     <textarea
       ref={ref}
       className={cn(
-        'ui-border-control block h-[clamp(14rem,calc(100dvh-26rem),40rem)] w-full resize-none overflow-y-auto rounded-[var(--radius-control)] bg-[var(--color-surface-input)] px-3.5 py-3 text-[13px] leading-6 text-[var(--color-text-primary)] outline-none focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1 [scrollbar-color:rgba(255,255,255,0.14)_transparent] [scrollbar-width:thin] placeholder:text-[var(--color-text-disabled)]',
+        // Plain like the title: no box. It fills its column and scrolls on its
+        // own, so a scrollbar appears only once the text is longer than the space.
+        'block min-h-[16rem] w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent py-1 pl-0 pr-2 text-[13px] leading-6 text-[var(--color-text-primary)] outline-none [scrollbar-color:rgba(255,255,255,0.3)_transparent] [scrollbar-width:thin] placeholder:text-[var(--color-text-disabled)]',
         className,
       )}
       {...props}
@@ -130,13 +132,13 @@ export const DocumentInlineInput = forwardRef<HTMLInputElement, InputHTMLAttribu
  * its settings in a panel on the right. Narrow screens stack them.
  */
 export function DocumentLayout({ className, aside, children, ...props }: HTMLAttributes<HTMLDivElement> & { aside?: ReactNode }) {
-  if (!aside) return <div className={cn('min-w-0', className)} {...props}>{children}</div>
+  if (!aside) return <div className={cn('flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col', className)} {...props}>{children}</div>
   // Sized by the editor's own width, not the window: hosts add sidebars and
   // Windows display scaling shrinks the CSS viewport. See .document-layout.
   return (
     <div className="document-layout-frame">
       <div className={cn('document-layout', className)} {...props}>
-        <div className="min-w-0">{children}</div>
+        <div className="flex min-w-0 flex-col">{children}</div>
         <aside aria-label="Settings" className="min-w-0">{aside}</aside>
       </div>
     </div>

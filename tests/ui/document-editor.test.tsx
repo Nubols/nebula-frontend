@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentField, DocumentIdentity, DocumentLayout, DocumentPanel, DocumentPanelGroup, DocumentSection } from '../../src/components/ui/document-editor'
 
 describe('document editor primitives', () => {
-  test('renders borderless identity fields and a bordered, scrolling writing surface', () => {
+  test('renders borderless identity fields and a plain writing surface that scrolls on its own', () => {
     const html = renderToStaticMarkup(
       <DocumentEditor>
         <DocumentIdentity name="" description="" onNameChange={() => {}} onDescriptionChange={() => {}} />
