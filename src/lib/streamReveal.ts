@@ -20,14 +20,23 @@ interface HastText { type: 'text'; value: string }
 interface HastElement { type: 'element'; tagName: string; properties?: Record<string, unknown>; children: HastNode[] }
 type HastNode = HastText | HastElement | { type: string; children?: HastNode[] }
 
+/**
+ * After a reload the runtime replays the running turn from its start in one
+ * burst. Text that arrives this soon after reconnecting was already written,
+ * so it shows at once; only live text after it fades in.
+ */
+export const REPLAY_WINDOW_MS = 300
+
 export interface FadeTimeline {
   /** When each word starts fading in, by its position in the answer. */
   starts: number[]
   /** When the previous chunk arrived. */
   lastArrival: number | null
+  /** Words that arrive before this time (performance.now()) show without a fade. */
+  instantUntil: number
 }
 
-export const createFadeTimeline = (): FadeTimeline => ({ starts: [], lastArrival: null })
+export const createFadeTimeline = (instantUntil = 0): FadeTimeline => ({ starts: [], lastArrival: null, instantUntil })
 
 export interface WordFadeClock {
   timeline: FadeTimeline
@@ -35,13 +44,21 @@ export interface WordFadeClock {
   now?: number
 }
 
-const SKIPPED = new Set(['pre', 'code'])
+// Code blocks are left whole; inline code fades in as one unit, pill and all.
+const SKIPPED = new Set(['pre'])
+const isInlineCode = (node: HastNode): node is HastElement => node.type === 'element' && (node as HastElement).tagName === 'code'
 
 /** Schedules the fade starts of words new in this render. */
 export function scheduleNewWords(timeline: FadeTimeline, total: number, now: number): void {
   const { starts } = timeline
   const fresh = total - starts.length
   if (fresh <= 0) return
+  if (now < timeline.instantUntil) {
+    // Replayed text: already finished fading, as if it had always been there.
+    for (let index = 0; index < fresh; index++) starts.push(now - 2 * WORD_FADE_MS)
+    timeline.lastArrival = now
+    return
+  }
   const interval = timeline.lastArrival === null ? fresh * WORD_STAGGER_MS : now - timeline.lastArrival
   const gap = Math.min(interval / fresh, MAX_WORD_GAP_MS, CHUNK_SPREAD_MS / fresh)
   // Continue after words still waiting to start, so the order and cadence hold.
@@ -51,14 +68,15 @@ export function scheduleNewWords(timeline: FadeTimeline, total: number, now: num
 }
 
 /**
- * A rehype plugin: words still fading are wrapped in a span whose animation
- * is offset by the word's age (a negative delay), so re-rendering never
- * restarts a fade. Code is left whole.
+ * A rehype plugin: words still fading are wrapped in a span that carries the
+ * word's scheduled fade start (`data-fade-start`, in performance.now() time).
+ * startWordFade() animates each span from that start, so a re-render never
+ * changes a running fade. Code is left whole.
  *
  * Within one parent, either every word is wrapped or none is. React keys
  * these spans by position ("span-0", "span-1", ...), so unwrapping a finished
- * word in front of newer ones would shift the keys and hand a new word a
- * span whose fade already ended, making it appear at full opacity. Wrapped
+ * word in front of newer ones would shift the keys and hand a new word
+ * another word's span. Wrapped
  * words are only ever appended; a parent goes back to plain text once all
  * of its words have finished fading.
  */
@@ -78,6 +96,10 @@ export function rehypeWordFade(clock: WordFadeClock) {
       let probe = index
       let fading = false
       for (const child of node.children) {
+        if (isInlineCode(child)) {
+          if (countWords(child) && now - starts[probe++] < WORD_FADE_MS) fading = true
+          continue
+        }
         if (child.type !== 'text') { probe += countWords(child); continue }
         for (const word of (child as HastText).value.split(/\s+/)) {
           if (word && now - starts[probe++] < WORD_FADE_MS) fading = true
@@ -85,6 +107,12 @@ export function rehypeWordFade(clock: WordFadeClock) {
       }
       const children: HastNode[] = []
       for (const child of node.children) {
+        if (isInlineCode(child)) {
+          if (!countWords(child)) { children.push(child); continue }
+          const start = starts[index++]
+          children.push(fading ? fadingSpan(start, [child]) : child)
+          continue
+        }
         if (child.type !== 'text') {
           visit(child)
           children.push(child)
@@ -99,14 +127,10 @@ export function rehypeWordFade(clock: WordFadeClock) {
         for (const part of (child as HastText).value.split(/(\s+)/)) {
           if (!part) continue
           if (/^\s+$/.test(part)) { plain += part; continue }
-          const age = now - starts[index++]
+          const start = starts[index++]
           if (plain) children.push({ type: 'text', value: plain })
           plain = ''
-          children.push({
-            type: 'element', tagName: 'span',
-            properties: { className: ['stream-word'], style: `animation-delay:${-Math.round(Math.min(age, WORD_FADE_MS))}ms` },
-            children: [{ type: 'text', value: part }],
-          })
+          children.push(fadingSpan(start, [{ type: 'text', value: part }]))
         }
         if (plain) children.push({ type: 'text', value: plain })
       }
@@ -116,7 +140,37 @@ export function rehypeWordFade(clock: WordFadeClock) {
   }
 }
 
+const FADE_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)'
+const fadeStarts = new WeakMap<Element, string>()
+
+/**
+ * Fades a word span in from its `data-fade-start`. The animation is pinned to
+ * the document timeline, whose clock is performance.now(), so it runs on its
+ * own: renders that keep the span leave it alone, and a span React recreates
+ * picks up at the same point. Before its start the word stays transparent.
+ * Call it on every rendered span; it only acts when the start is new.
+ */
+export function startWordFade(element: HTMLElement): void {
+  const value = element.dataset.fadeStart
+  if (!value || fadeStarts.get(element) === value || typeof element.animate !== 'function') return
+  fadeStarts.set(element, value)
+  for (const running of element.getAnimations?.() ?? []) running.cancel()
+  const animation = element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: WORD_FADE_MS, easing: FADE_EASING, fill: 'backwards' })
+  animation.startTime = Number(value)
+}
+
+function fadingSpan(start: number, children: HastNode[]): HastElement {
+  return { type: 'element', tagName: 'span', properties: { className: ['stream-word'], dataFadeStart: start.toFixed(1) }, children }
+}
+
+/** Words for the fade schedule: inline code counts as one, whatever it holds. */
 function countWords(node: HastNode): number {
+  if (isInlineCode(node)) return textOf(node).trim() ? 1 : 0
   if (node.type === 'text') return (node as HastText).value.split(/\s+/).filter(Boolean).length
   return 'children' in node && node.children ? node.children.reduce((total, child) => total + countWords(child), 0) : 0
+}
+
+function textOf(node: HastNode): string {
+  if (node.type === 'text') return (node as HastText).value
+  return 'children' in node && node.children ? node.children.map(textOf).join('') : ''
 }

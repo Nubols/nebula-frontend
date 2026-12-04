@@ -8,10 +8,10 @@ import { TurnChangeSummary } from '#nubols/components/chat/TurnChangeSummary'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
 import type { WorkspaceChange } from '#nubols/lib/api'
 import { Loader2, Copy, Check, ChevronDown, ChevronRight, ThumbsUp, ThumbsDown, Minimize2, type LucideIcon } from 'lucide-react'
-import { Children, createElement, isValidElement, memo, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
+import { Children, createElement, isValidElement, memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { TOOL_ENTRANCE } from '#nubols/lib/toolMotion'
-import { CHUNK_SPREAD_MS, createFadeTimeline, rehypeWordFade, WORD_FADE_MS, type FadeTimeline } from '#nubols/lib/streamReveal'
+import { CHUNK_SPREAD_MS, createFadeTimeline, rehypeWordFade, startWordFade, WORD_FADE_MS, type FadeTimeline } from '#nubols/lib/streamReveal'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
@@ -87,7 +87,7 @@ export const MessageBubble = memo(function MessageBubble({ message, chatName, cw
                   >
                     {item.type === 'group'
                       ? <LiveToolGroup kind={item.kind} blocks={item.blocks} live={item.live} />
-                      : <Block block={item.block} streaming={message.streaming && item.index === message.blocks.length - 1} />}
+                      : <Block block={item.block} streaming={message.streaming && item.index === message.blocks.length - 1} replayUntil={message.replayUntilMs} />}
                   </motion.div>
                 )
               })}
@@ -392,9 +392,9 @@ function EventBubble({ message }: { message: ChatMessage }) {
 
 // ── Block dispatcher ──────────────────────────────────────────────────────────
 
-function Block({ block, streaming = false }: { block: ContentBlock; streaming?: boolean }) {
+function Block({ block, streaming = false, replayUntil }: { block: ContentBlock; streaming?: boolean; replayUntil?: number }) {
   switch (block.type) {
-    case 'text':     return <TextBlock content={block.content.trim()} streaming={streaming} />
+    case 'text':     return <TextBlock content={block.content.trim()} streaming={streaming} replayUntil={replayUntil} />
     case 'thinking': return <ThinkingBlock content={block.content.trim()} streaming={streaming} />
     case 'tool_call': return <ToolCallCard toolCall={block} />
     case 'compaction': return <CompactionDivider />
@@ -556,12 +556,13 @@ const mdComponents: React.ComponentProps<typeof ReactMarkdown>['components'] = {
  * in (see streamReveal). Text that is already complete when it mounts, such
  * as history, shows at once.
  */
-function TextBlock({ content, streaming }: { content: string; streaming: boolean }) {
+function TextBlock({ content, streaming, replayUntil = 0 }: { content: string; streaming: boolean; replayUntil?: number }) {
   const reduceMotion = useReducedMotion()
   const [fades] = useState(streaming)
   const active = fades && !reduceMotion
   // When each word starts fading; filled in by the fade plugin as words arrive.
-  const [timeline] = useState(createFadeTimeline)
+  // Replayed text (after a reload) is already written and shows at once.
+  const [timeline] = useState(() => createFadeTimeline(replayUntil))
   // One more render once the last fade ends, so finished words are plain text.
   const [settled, settle] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
@@ -580,8 +581,14 @@ const MarkdownContent = memo(function MarkdownContent({ content, timeline, epoch
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [timeline, content, epoch],
   )
+  const containerRef = useRef<HTMLDivElement>(null)
+  // Before paint: start the fade of each word span that is new (or was recreated).
+  useLayoutEffect(() => {
+    if (!timeline || !containerRef.current) return
+    for (const word of containerRef.current.querySelectorAll<HTMLElement>('span.stream-word')) startWordFade(word)
+  }, [timeline, content, epoch])
   return (
-    <div className="min-w-0 max-w-full overflow-x-hidden">
+    <div ref={containerRef} className="min-w-0 max-w-full overflow-x-hidden">
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={rehypePlugins} components={mdComponents}>
         {content}
       </ReactMarkdown>
@@ -652,9 +659,11 @@ function splitThinkingContent(content: string): { header: string; details: strin
 // Code block
 
 // Chat uses the full Prism build so any language a model writes is highlighted.
-function CodeBlock({ language, code }: { language: string; code: string }) {
+// Memoized: while an answer streams, Markdown re-renders on every delta, and
+// highlighting each finished code block again would cost most of the frame.
+const CodeBlock = memo(function CodeBlock({ language, code }: { language: string; code: string }) {
   return <SharedCodeBlock code={code} language={language} highlighter={SyntaxHighlighter as never} />
-}
+})
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 

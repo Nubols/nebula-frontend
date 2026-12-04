@@ -1436,19 +1436,6 @@ html[data-theme='light'] .nubols-static-image {
   border-top-width: 1px;
 }
 
-/* A streamed word fading in. Its delay is negative (its age), so a re-render
-   resumes the fade where it was instead of restarting it. */
-.stream-word {
-  animation: stream-word-in 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-@keyframes stream-word-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stream-word { animation: none; }
-}
-
 /* Scroll-to-bottom button while the agent works: three dots pulsing in turn. */
 .scroll-bottom-dots > span {
   width: 4px;
