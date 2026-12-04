@@ -242,12 +242,13 @@ export function ConnectionsView({ mcps, onRefresh }: Props) {
     >
       <PageHeader
         title={creating
-          ? <span className="inline-flex items-center gap-1.5">{`${editing ? 'Edit' : 'Create'} ${singular}`}<HelpHint label={capabilityHelp[tab].question}>{capabilityHelp[tab].text}</HelpHint></span>
+          ? <span className="flex min-w-0 items-center gap-1.5 max-sm:text-xl"><span className="truncate">{`${editing ? 'Edit' : 'Create'} ${singular}`}</span><HelpHint label={capabilityHelp[tab].question}>{capabilityHelp[tab].text}</HelpHint></span>
           : 'Capabilities'}
         description={creating ? undefined : 'Build the tools, knowledge, automation, and rules available to your agents.'}
         withBackdrop={!creating}
+        responsive={creating ? false : undefined}
         action={creating
-          ? <div className="flex items-center gap-2"><Button variant="primary" disabled={saving || !hasChanges} onClick={submit} className="gap-1.5"><Save size={13} />{saving ? 'Saving…' : editing ? 'Save changes' : `Save ${singular}`}</Button><IconButton label="Close capability editor" variant="primary" onClick={closeEditor}><X size={15} /></IconButton></div>
+          ? <div className="flex items-center gap-2"><Button variant="primary" disabled={saving || !hasChanges} onClick={submit} className="gap-1.5"><Save size={13} />{saving ? 'Saving…' : <><span className="max-sm:hidden">{editing ? 'Save changes' : `Save ${singular}`}</span><span className="sm:hidden">Save</span></>}</Button><IconButton label="Close capability editor" variant="primary" onClick={closeEditor}><X size={15} /></IconButton></div>
           : <Button variant="primary" onClick={beginNew} className="gap-1.5 pl-2"><Plus size={14} />{`New ${tabs.find(value => value.id === tab)?.label.slice(0, -1)}`}</Button>}
       />
 

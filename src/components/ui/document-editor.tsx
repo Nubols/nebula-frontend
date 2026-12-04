@@ -145,11 +145,14 @@ export function DocumentLayout({ className, aside, children, ...props }: HTMLAtt
   )
 }
 
-/** A settings surface: grouped fields with labels above full-width controls. */
+/**
+ * Settings: grouped fields with labels above full-width controls. A card beside
+ * the document; plain and edge to edge when stacked below it (see .document-panel).
+ */
 export function DocumentPanel({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('ui-border-surface rounded-[var(--radius-surface)] bg-[var(--color-surface-panel)] px-4 pb-4 pt-3', className)}
+      className={cn('document-panel', className)}
       {...props}
     />
   )

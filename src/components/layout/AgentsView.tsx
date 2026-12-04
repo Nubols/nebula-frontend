@@ -248,10 +248,11 @@ export function AgentsView({
         >
           <PageHeader
             title={creating
-              ? <span className="inline-flex items-center gap-1.5">{`${editingName ? 'Edit' : 'Create'} Agent`}<HelpHint label={capabilityHelp.agents.question}>{capabilityHelp.agents.text}</HelpHint></span>
+              ? <span className="flex min-w-0 items-center gap-1.5 max-sm:text-xl"><span className="truncate">{`${editingName ? 'Edit' : 'Create'} Agent`}</span><HelpHint label={capabilityHelp.agents.question}>{capabilityHelp.agents.text}</HelpHint></span>
               : 'Agents'}
             description={creating ? undefined : 'Reusable configurations for focused sessions.'}
             withBackdrop={!creating}
+            responsive={creating ? false : undefined}
             action={creating ? (
               <div className="flex items-center gap-2">
                 <Button
@@ -260,7 +261,7 @@ export function AgentsView({
                   disabled={saving || (editingName !== null && !hasChanges)}
                   className="gap-1.5"
                 >
-                  {saving ? <span className="animate-pulse">Saving...</span> : <><Save size={13} /> {editingName ? 'Save changes' : 'Save agent'}</>}
+                  {saving ? <span className="animate-pulse">Saving...</span> : <><Save size={13} /> <span className="max-sm:hidden">{editingName ? 'Save changes' : 'Save agent'}</span><span className="sm:hidden">Save</span></>}
                 </Button>
                 <Tooltip>
                   <TooltipTrigger asChild>
