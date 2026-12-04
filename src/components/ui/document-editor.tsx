@@ -75,7 +75,9 @@ export const DocumentBody = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribut
     <textarea
       ref={ref}
       className={cn(
-        'block h-[clamp(13rem,32vh,22rem)] min-h-[13rem] max-h-[22rem] w-full resize-none overflow-y-auto border-0 bg-transparent px-0 py-1 text-[13px] leading-6 text-[var(--color-text-primary)] outline-none [scrollbar-color:rgba(255,255,255,0.14)_transparent] [scrollbar-width:thin] placeholder:text-[var(--color-text-disabled)]',
+        // Plain like the title: no box. It fills its column and scrolls on its
+        // own, so a scrollbar appears only once the text is longer than the space.
+        'block min-h-[16rem] w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent py-1 pl-0 pr-2 text-[13px] leading-6 text-[var(--color-text-primary)] outline-none [scrollbar-color:rgba(255,255,255,0.3)_transparent] [scrollbar-width:thin] placeholder:text-[var(--color-text-disabled)]',
         className,
       )}
       {...props}
@@ -124,3 +126,59 @@ export const DocumentInlineInput = forwardRef<HTMLInputElement, InputHTMLAttribu
     />
   )
 })
+
+/**
+ * Two columns when the editor is wide enough: the document (identity and body) on the left,
+ * its settings in a panel on the right. Narrow screens stack them.
+ */
+export function DocumentLayout({ className, aside, children, ...props }: HTMLAttributes<HTMLDivElement> & { aside?: ReactNode }) {
+  if (!aside) return <div className={cn('flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col', className)} {...props}>{children}</div>
+  // Sized by the editor's own width, not the window: hosts add sidebars and
+  // Windows display scaling shrinks the CSS viewport. See .document-layout.
+  return (
+    <div className="document-layout-frame">
+      <div className={cn('document-layout', className)} {...props}>
+        <div className="flex min-w-0 flex-col">{children}</div>
+        <aside aria-label="Settings" className="min-w-0">{aside}</aside>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Settings: grouped fields with labels above full-width controls. A card beside
+ * the document; plain and edge to edge when stacked below it (see .document-panel).
+ */
+export function DocumentPanel({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn('document-panel', className)}
+      {...props}
+    />
+  )
+}
+
+export function DocumentPanelGroup({ className, title, children, ...props }: Omit<HTMLAttributes<HTMLDivElement>, 'title'> & { title: ReactNode }) {
+  return (
+    <div className={cn('border-t border-white/[0.07] pt-3 first:border-t-0 [&+&]:mt-4', className)} {...props}>
+      <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--color-text-muted)]">{title}</h3>
+      {children}
+    </div>
+  )
+}
+
+/** One setting: its label and hint above a control that takes the full width. */
+export function DocumentField({
+  className,
+  title,
+  description,
+  children,
+}: HTMLAttributes<HTMLDivElement> & { title: ReactNode; description?: ReactNode }) {
+  return (
+    <div className={cn('py-2', className)}>
+      <p className="text-[12px] font-medium text-[var(--color-text-primary)]">{title}</p>
+      {description && <p className="mt-0.5 text-[11px] leading-4 text-[var(--color-text-subtle)]">{description}</p>}
+      <div className="mt-2 min-w-0 [&>*]:!w-full">{children}</div>
+    </div>
+  )
+}

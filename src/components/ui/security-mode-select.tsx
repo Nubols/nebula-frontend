@@ -50,7 +50,7 @@ export function SecurityModeSelect({
                   ? 'h-7 rounded-lg px-2 hover:bg-white/[0.06] sm:px-2.5'
                   : appearance === 'field'
                     ? 'ui-border-control h-[var(--control-height-field)] w-full justify-between rounded-[var(--radius-control)] bg-[var(--color-surface-input)] px-3 hover:bg-[var(--color-surface-field-focus)]'
-                    : 'h-[var(--control-height-field)] w-full justify-between rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 sm:w-52 hover:bg-[var(--color-surface-field-focus)]',
+                    : 'ui-border-control h-[var(--control-height-field)] w-full justify-between rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 sm:w-52 hover:bg-[var(--color-surface-field-focus)]',
                 open && 'bg-white/[0.06] text-white/90',
               )}
             >

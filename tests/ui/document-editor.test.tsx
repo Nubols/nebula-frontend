@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentIdentity, DocumentSection } from '../../src/components/ui/document-editor'
+import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentField, DocumentIdentity, DocumentLayout, DocumentPanel, DocumentPanelGroup, DocumentSection } from '../../src/components/ui/document-editor'
 
 describe('document editor primitives', () => {
-  test('renders borderless identity fields and a focused writing surface', () => {
+  test('renders borderless identity fields and a plain writing surface that scrolls on its own', () => {
     const html = renderToStaticMarkup(
       <DocumentEditor>
         <DocumentIdentity name="" description="" onNameChange={() => {}} onDescriptionChange={() => {}} />
@@ -19,7 +19,7 @@ describe('document editor primitives', () => {
     expect(html).toContain('placeholder="Description..."')
     expect(html).toContain('placeholder="Describe the role."')
     expect(html).toContain('resize-none')
-    expect(html).toContain('field-sizing:content')
+    expect(html).toContain('overflow-y-auto')
     expect(html).not.toContain('Advanced settings')
     expect(html).not.toContain('ui-border-surface')
   })
@@ -29,5 +29,22 @@ describe('document editor primitives', () => {
       <DocumentIdentity name="rule" description="ignored" showDescription={false} onNameChange={() => {}} onDescriptionChange={() => {}} />,
     )
     expect(html).not.toContain('aria-label="Description"')
+  })
+
+  test('puts settings in a side panel with labels above full-width controls', () => {
+    const html = renderToStaticMarkup(
+      <DocumentLayout aside={<DocumentPanel><DocumentPanelGroup title="Runtime"><DocumentField title="Model" description="Used by this agent."><button type="button">GPT</button></DocumentField></DocumentPanelGroup></DocumentPanel>}>
+        <DocumentBody placeholder="Body" />
+      </DocumentLayout>,
+    )
+    expect(html).toContain('class="document-layout"')
+    expect(html).toContain('<aside aria-label="Settings"')
+    expect(html.indexOf('Model')).toBeLessThan(html.indexOf('>GPT<'))
+    expect(html).toContain('[&amp;&gt;*]:!w-full')
+  })
+
+  test('a document without settings keeps a single column', () => {
+    const html = renderToStaticMarkup(<DocumentLayout><DocumentBody placeholder="Body" /></DocumentLayout>)
+    expect(html).not.toContain('<aside')
   })
 })

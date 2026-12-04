@@ -8,7 +8,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '#nubols/components/ui/p
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#nubols/components/ui/tooltip'
 import { Button, IconButton } from '#nubols/components/ui/button'
 import { ContentContainer, PageHeader } from '#nubols/components/ui/layout'
-import { DocumentAdvanced, DocumentBody, DocumentEditor, DocumentIdentity, DocumentSection, DocumentSettingsGroupTitle, DocumentSettingsRow } from '#nubols/components/ui/document-editor'
+import { HelpHint } from '#nubols/components/ui/help-hint'
+import { capabilityHelp } from '#nubols/lib/capabilityHelp'
+import { DocumentBody, DocumentEditor, DocumentField, DocumentIdentity, DocumentLayout, DocumentPanel, DocumentPanelGroup, DocumentSection } from '#nubols/components/ui/document-editor'
 import { SecurityModeSelect } from '#nubols/components/ui/security-mode-select'
 import { WorkspaceCard } from '#nubols/components/ui/workspace-card'
 import { capabilityMetadata, type CapabilityKind } from '../ui/capability-metadata'
@@ -245,9 +247,12 @@ export function AgentsView({
           transition={reduceMotion ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         >
           <PageHeader
-            title={creating ? `${editingName ? 'Edit' : 'Create'} Agent` : 'Agents'}
-            description={creating ? 'Saved in this workspace. Organization publishing can be added without changing this format.' : 'Reusable configurations for focused sessions.'}
+            title={creating
+              ? <span className="flex min-w-0 items-center gap-1.5 max-sm:text-xl"><span className="truncate">{`${editingName ? 'Edit' : 'Create'} Agent`}</span><HelpHint label={capabilityHelp.agents.question}>{capabilityHelp.agents.text}</HelpHint></span>
+              : 'Agents'}
+            description={creating ? undefined : 'Reusable configurations for focused sessions.'}
             withBackdrop={!creating}
+            responsive={creating ? false : undefined}
             action={creating ? (
               <div className="flex items-center gap-2">
                 <Button
@@ -256,7 +261,7 @@ export function AgentsView({
                   disabled={saving || (editingName !== null && !hasChanges)}
                   className="gap-1.5"
                 >
-                  {saving ? <span className="animate-pulse">Saving...</span> : <><Save size={13} /> {editingName ? 'Save changes' : 'Save agent'}</>}
+                  {saving ? <span className="animate-pulse">Saving...</span> : <><Save size={13} /> <span className="max-sm:hidden">{editingName ? 'Save changes' : 'Save agent'}</span><span className="sm:hidden">Save</span></>}
                 </Button>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -445,85 +450,71 @@ function AgentBuilder({
   const HookIcon = capabilityMetadata.hooks.icon
   const RuleIcon = capabilityMetadata.rules.icon
 
-  return (
-    <DocumentEditor>
-      <DocumentIdentity
-        name={draft.name}
-        description={draft.description}
-        nameDisabled={Boolean(editingName)}
-        onNameChange={value => onUpdate('name', value)}
-        onDescriptionChange={value => onUpdate('description', value)}
-      />
-
-      <DocumentSettingsRow
-        className="mb-5 border-t sm:grid-cols-[minmax(0,1fr)_20rem]"
-        title="Runtime"
-        description="Model and reasoning effort used by this agent."
-      >
-        <AgentRuntimeSelect
-          model={draft.model}
-          effort={draft.reasoningEffort}
-          defaultModel={defaultModel}
-          models={models}
-          effortOptions={effortOptions}
-          inheritedEffort={inheritedReasoningEffort}
-          onModelChange={value => {
-            onUpdate('model', value)
-            const nextModel = value || defaultModel
-            const nextEfforts = modelForSlug(models, nextModel)?.reasoning_efforts ?? FALLBACK_EFFORTS
-            if (draft.reasoningEffort !== 'default' && !nextEfforts.includes(draft.reasoningEffort)) {
-              onUpdate('reasoningEffort', 'default')
-              onUpdate('thinking', false)
-            }
-          }}
-          onEffortChange={value => {
-            onUpdate('reasoningEffort', value)
-            onUpdate('thinking', value !== 'default')
-          }}
-        />
-      </DocumentSettingsRow>
-
-      <DocumentSection title="Instructions">
-        <DocumentBody value={draft.prompt} onChange={event => onUpdate('prompt', event.target.value)} placeholder="Describe the agent's role, goals, and boundaries." />
-      </DocumentSection>
-
-      <DocumentAdvanced>
-        <DocumentSettingsGroupTitle>Access</DocumentSettingsGroupTitle>
-        <DocumentSettingsRow title="Security mode" description="Control filesystem access and tool approvals.">
+  const settings = (
+    <DocumentPanel>
+      <DocumentPanelGroup title="Runtime">
+        <DocumentField title="Model" description="Model and reasoning effort used by this agent.">
+          <AgentRuntimeSelect
+            model={draft.model}
+            effort={draft.reasoningEffort}
+            defaultModel={defaultModel}
+            models={models}
+            effortOptions={effortOptions}
+            inheritedEffort={inheritedReasoningEffort}
+            onModelChange={value => {
+              onUpdate('model', value)
+              const nextModel = value || defaultModel
+              const nextEfforts = modelForSlug(models, nextModel)?.reasoning_efforts ?? FALLBACK_EFFORTS
+              if (draft.reasoningEffort !== 'default' && !nextEfforts.includes(draft.reasoningEffort)) {
+                onUpdate('reasoningEffort', 'default')
+                onUpdate('thinking', false)
+              }
+            }}
+            onEffortChange={value => {
+              onUpdate('reasoningEffort', value)
+              onUpdate('thinking', value !== 'default')
+            }}
+          />
+        </DocumentField>
+        <DocumentField title="Security mode" description="Filesystem access and tool approvals.">
           <SecurityModeSelect mode={draft.securityMode} appearance="row" onChange={value => onUpdate('securityMode', value)} />
-        </DocumentSettingsRow>
+        </DocumentField>
+      </DocumentPanelGroup>
 
-        <DocumentSettingsGroupTitle className="mt-7">Capabilities</DocumentSettingsGroupTitle>
-        <DocumentSettingsRow title="MCP servers" description={mcps.length === 0 ? 'No connections configured in this workspace.' : 'External tools and data sources available to this agent.'}>
+      <DocumentPanelGroup title="Capabilities">
+        <DocumentField title="MCP servers" description={mcps.length === 0 ? 'No connections configured in this workspace.' : undefined}>
           <MultiSelect appearance="row" icon={<McpIcon size={14} />} options={mcps.map(mcp => ({ value: mcp.name, label: formatName(mcp.name), description: mcp.transport }))} value={draft.mcps} onChange={value => onUpdate('mcps', value)} placeholder="None" disabled={mcps.length === 0} />
-        </DocumentSettingsRow>
-        {editingName === 'Default' && <DocumentSettingsRow title="Skill inheritance" description="Automatically include every workspace skill.">
-          <Checkbox appearance="field" className="w-full sm:w-52" checked={draft.inheritSkills} onChange={e => onUpdate('inheritSkills', e.target.checked)} label={draft.inheritSkills ? 'All workspace skills' : 'Selected skills only'} />
-        </DocumentSettingsRow>}
-        <DocumentSettingsRow title="Skills" description="Reusable knowledge and workflows.">
-          <MultiSelect appearance="row" icon={<SkillIcon size={14} />} options={(capabilities?.skills ?? []).map(item => ({ value: item.name, label: formatName(item.name), description: item.description }))} value={draft.skills} onChange={value => onUpdate('skills', value)} placeholder="None" disabled={draft.inheritSkills} />
-        </DocumentSettingsRow>
-        <DocumentSettingsRow title="Hooks" description="Events that can start work automatically.">
+        </DocumentField>
+        {editingName === 'Default' && <DocumentField title="Skill inheritance">
+          <Checkbox appearance="field" checked={draft.inheritSkills} onChange={e => onUpdate('inheritSkills', e.target.checked)} label={draft.inheritSkills ? 'All workspace skills' : 'Selected skills only'} />
+        </DocumentField>}
+        <DocumentField title="Skills">
+          <MultiSelect appearance="row" icon={<SkillIcon size={14} />} options={(capabilities?.skills ?? []).map(item => ({ value: item.name, label: formatName(item.name), description: item.description }))} value={draft.skills} onChange={value => onUpdate('skills', value)} placeholder={draft.inheritSkills ? 'All workspace skills' : 'None'} disabled={draft.inheritSkills} />
+        </DocumentField>
+        <DocumentField title="Hooks" description="Events that can start work automatically.">
           <MultiSelect appearance="row" icon={<HookIcon size={14} />} options={(capabilities?.hooks ?? []).map(item => ({ value: item.name, label: formatName(item.name), description: item.event }))} value={draft.hooks} onChange={value => onUpdate('hooks', value)} placeholder="None" />
-        </DocumentSettingsRow>
-        <DocumentSettingsRow title="Rules" description="Workspace rules applied to this agent.">
+        </DocumentField>
+        <DocumentField title="Rules">
           <MultiSelect appearance="row" icon={<RuleIcon size={14} />} options={(capabilities?.rules ?? []).map(item => ({ value: item.name, label: formatName(item.name), description: 'Reusable workspace rule' }))} value={draft.rules} onChange={value => onUpdate('rules', value)} placeholder="None" />
-        </DocumentSettingsRow>
-        <DocumentSettingsRow title="Tools" description="Native actions exposed to the model.">
+        </DocumentField>
+        <DocumentField title="Tools" description="Native actions exposed to the model.">
           <ToolPolicyPicker names={toolNames} tools={draft.tools} onSetTool={onSetTool} />
-        </DocumentSettingsRow>
+        </DocumentField>
+      </DocumentPanelGroup>
 
-        <DocumentSettingsGroupTitle className="mt-7">Runtime</DocumentSettingsGroupTitle>
-        <div>
+      <DocumentPanelGroup title="Overrides">
         <button
           type="button"
           aria-expanded={advancedOpen}
           aria-controls="advanced-runtime-settings"
           onClick={() => setAdvancedOpen(open => !open)}
-          className="group/runtime relative -mx-3 grid min-h-14 w-[calc(100%+1.5rem)] grid-cols-1 items-center gap-2 rounded-[var(--radius-surface)] px-3 py-2.5 text-left outline-none transition-colors after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-white/[0.07] after:transition-opacity hover:bg-[var(--color-surface-hover)] hover:after:opacity-0 focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1 sm:grid-cols-[minmax(0,1fr)_13rem] sm:gap-5"
+          className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-[var(--radius-control)] px-2 py-2 text-left outline-none transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1"
         >
-          <span><span className="block text-[13px] font-medium text-[var(--color-text-primary)]">Runtime overrides</span><span className="mt-0.5 block text-[11px] text-[var(--color-text-subtle)]">Temperature, output limits, context, and summarization.</span></span>
-          <span className="flex h-[var(--control-height-field)] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] bg-transparent px-3 text-[12px] text-[var(--color-text-muted)]"><span>{draft.temperature || draft.maxTokens || draft.contextLimit || draft.autoSummarize ? 'Customized' : 'Using defaults'}</span><ChevronDown size={13} className={cn('text-[var(--color-text-disabled)] transition-transform duration-[var(--motion-duration-deliberate)] ease-[var(--motion-ease-emphasized)]', advancedOpen && 'rotate-180')} /></span>
+          <span>
+            <span className="block text-[12px] font-medium text-[var(--color-text-primary)]">Runtime overrides</span>
+            <span className="mt-0.5 block text-[11px] text-[var(--color-text-subtle)]">{draft.temperature || draft.maxTokens || draft.contextLimit || draft.autoSummarize ? 'Customized' : 'Using defaults'}</span>
+          </span>
+          <ChevronDown size={13} className={cn('shrink-0 text-[var(--color-text-disabled)] transition-transform duration-[var(--motion-duration-deliberate)] ease-[var(--motion-ease-emphasized)]', advancedOpen && 'rotate-180')} />
         </button>
         <div
           id="advanced-runtime-settings"
@@ -535,18 +526,33 @@ function AgentBuilder({
           )}
         >
           <div className="overflow-hidden">
-            <div className="grid gap-4 border-b border-white/[0.07] px-1 py-5 lg:grid-cols-2">
+            <div className="grid gap-3 pb-1 pt-2">
               <Field label="Temperature"><input value={draft.temperature} onChange={e => onUpdate('temperature', e.target.value)} placeholder="Use model default" className={inputClass} /></Field>
               <Field label="Maximum output tokens"><input value={draft.maxTokens} onChange={e => onUpdate('maxTokens', e.target.value.replace(/\D/g, ''))} placeholder="Use configured default" className={inputClass} /></Field>
               <Field label="Context limit"><input value={draft.contextLimit} onChange={e => onUpdate('contextLimit', e.target.value.replace(/\D/g, ''))} placeholder="Use configured default" className={inputClass} /></Field>
-              <Checkbox appearance="field" className="ui-border-control self-end !bg-[var(--color-surface-input)] hover:!bg-[var(--color-surface-input)]" checked={draft.autoSummarize} onChange={e => onUpdate('autoSummarize', e.target.checked)} label="Automatically summarize long sessions" />
+              <Checkbox appearance="field" className="!bg-[var(--color-surface-input)] hover:!bg-[var(--color-surface-input)]" checked={draft.autoSummarize} onChange={e => onUpdate('autoSummarize', e.target.checked)} label="Summarize long sessions" />
             </div>
           </div>
         </div>
-      </div>
-      </DocumentAdvanced>
+      </DocumentPanelGroup>
+    </DocumentPanel>
+  )
 
-      {feedback && <p className="mt-5 text-[12px] text-[var(--color-status-danger)]">{feedback}</p>}
+  return (
+    <DocumentEditor>
+      <DocumentLayout aside={settings}>
+        <DocumentIdentity
+          name={draft.name}
+          description={draft.description}
+          nameDisabled={Boolean(editingName)}
+          onNameChange={value => onUpdate('name', value)}
+          onDescriptionChange={value => onUpdate('description', value)}
+        />
+        <DocumentSection title="Instructions" className="flex flex-1 flex-col">
+          <DocumentBody value={draft.prompt} onChange={event => onUpdate('prompt', event.target.value)} placeholder="Describe the agent's role, goals, and boundaries." />
+        </DocumentSection>
+        {feedback && <p className="mt-5 text-[12px] text-[var(--color-status-danger)]">{feedback}</p>}
+      </DocumentLayout>
     </DocumentEditor>
   )
 }
@@ -555,7 +561,7 @@ function ToolPolicyPicker({ names, tools, onSetTool }: { names: string[]; tools:
   const [open, setOpen] = useState(false)
   const selected = Object.values(tools).filter(Boolean).length
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><button type="button" className="flex h-[var(--control-height-field)] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 text-[12px] font-medium text-[var(--color-text-secondary)] outline-none transition-colors duration-[var(--motion-duration-fast)] hover:bg-[var(--color-surface-field-focus)] hover:text-[var(--color-text-primary)] focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1 sm:w-52">
+    <PopoverTrigger asChild><button type="button" className="ui-border-control flex h-[var(--control-height-field)] w-full items-center justify-between gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 text-[12px] font-medium text-[var(--color-text-secondary)] outline-none transition-colors duration-[var(--motion-duration-fast)] hover:bg-[var(--color-surface-field-focus)] hover:text-[var(--color-text-primary)] focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1 sm:w-52">
       <span className="flex min-w-0 items-center gap-2"><Wrench size={14} className="shrink-0 text-[var(--color-text-muted)]" /><span className="truncate">{selected ? `${selected} tools configured` : 'Configure tool access'}</span></span><ChevronsUpDown size={13} className="shrink-0 text-[var(--color-text-disabled)]" />
     </button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" className="w-[360px] p-2">
@@ -637,7 +643,7 @@ function AgentRuntimeSelect({ model, effort, defaultModel, models, effortOptions
         <button
           type="button"
           aria-label={`Model and reasoning: ${selected}, ${effortLabel(effort)}`}
-          className="flex h-[var(--control-height-field)] w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 text-left text-[12px] text-white/80 outline-none transition-colors hover:bg-[var(--color-surface-field-focus)] focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1"
+          className="ui-border-control flex h-[var(--control-height-field)] w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-field)] px-3 text-left text-[12px] text-white/80 outline-none transition-colors hover:bg-[var(--color-surface-field-focus)] focus-visible:[outline:var(--focus-ring-width)_solid_var(--focus-ring-color-strong)] focus-visible:outline-offset-1"
         >
           <ModelIdentity model={selected} name={selectedInfo?.display_name} provider={selectedInfo?.provider} effort={effectiveEffort} className="flex-1" />
           <ChevronsUpDown size={13} className="shrink-0 text-[var(--color-text-disabled)]" />
