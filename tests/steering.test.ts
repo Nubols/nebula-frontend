@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { applySteeredEvent, chatMessagesFromHistory, type ChatMessage } from '../src/hooks/useChat'
+import { applySteeredEvent, applySteerRequest, chatMessagesFromHistory, dropPendingSteer, type ChatMessage } from '../src/hooks/useChat'
 
 test('a steered message splits the live reply and the reply keeps its id', () => {
   const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, createdAtMs: 1, blocks: [{ type: 'text', content: 'Working on it' }] }
@@ -25,4 +25,25 @@ test('reopened chats show what the user wrote, never the harness note', () => {
   ])
   expect(steered).toMatchObject({ steered: true, blocks: [{ type: 'text', content: 'also add tests' }] })
   expect(legacy.blocks).toEqual([{ type: 'text', content: 'stop' }])
+})
+
+test('Steer shows the message at once, and the steered event confirms it without a second split', () => {
+  const user: ChatMessage = { id: 'u', role: 'user', createdAtMs: 1, blocks: [{ type: 'text', content: 'Fix the bug' }] }
+  const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, createdAtMs: 1, blocks: [{ type: 'text', content: 'Working' }] }
+  const shown = applySteerRequest([user, live], 'pending', 'also add tests')
+  expect(shown.map(message => message.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+  expect(shown[2]).toMatchObject({ id: 'pending', steered: true, steerPending: true })
+  expect(shown[3]).toMatchObject({ id: 'live', streaming: true, blocks: [] })
+  const confirmed = applySteeredEvent(shown, 'live', { role: 'user', content: 'also add tests', steered: true, created_at_ms: 9 })
+  expect(confirmed.map(message => message.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+  expect(confirmed[2]).toMatchObject({ id: 'pending', steered: true, createdAtMs: 9 })
+  expect(confirmed[2].steerPending).toBeUndefined()
+})
+
+test('Steer with no reply streaming waits for the turn, and an untaken steer is dropped', () => {
+  const user: ChatMessage = { id: 'u', role: 'user', blocks: [{ type: 'text', content: 'hi' }] }
+  expect(applySteerRequest([user], 'pending', 'later')).toEqual([user])
+  const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, blocks: [] }
+  const shown = applySteerRequest([user, live], 'pending', 'later')
+  expect(dropPendingSteer(shown, 'later').map(message => message.id)).toEqual(['u', 'live'])
 })

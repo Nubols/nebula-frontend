@@ -51,6 +51,8 @@ export interface ChatMessage {
   pendingCommand?: string
   /** A user message that joined a running turn: it does not start a new turn. */
   steered?: boolean
+  /** Shown on Steer, before the running turn confirms it took the message. */
+  steerPending?: boolean
   /** Persisted final reply anchor when retaining an execution-ordered live turn. */
   forkContent?: string
   forkCreatedAtMs?: number
@@ -220,12 +222,41 @@ function applyContentEvent(blocks: ContentBlock[], event: SSEEvent): ContentBloc
  *  stays above it, the user's message follows, and the reply continues below
  *  under the same id so the stream keeps updating it. */
 export function applySteeredEvent(messages: ChatMessage[], assistantId: string, message: import('#nubols/lib/api').Message): ChatMessage[] {
+  // Already shown when the user pressed Steer: the turn confirms it.
+  const shown = messages.findIndex(candidate => candidate.steerPending && messageText(candidate) === message.content)
+  if (shown >= 0) return messages.map((candidate, index) => index !== shown ? candidate
+    : { ...candidate, steerPending: undefined, createdAtMs: message.created_at_ms ?? candidate.createdAtMs })
+  return splitLiveReply(messages, assistantId, {
+    id: uid(), role: 'user', steered: true, createdAtMs: message.created_at_ms ?? Date.now(),
+    blocks: [{ type: 'text', content: message.content }],
+  })
+}
+
+/** Steer shows the message at once in the reply being streamed; the running
+ *  turn takes it within moments (it cuts the answer or moves a running
+ *  command to a background terminal). */
+export function applySteerRequest(messages: ChatMessage[], id: string, content: string): ChatMessage[] {
+  const live = messages.findLast(candidate => candidate.role === 'assistant' && candidate.streaming)
+  if (!live) return messages
+  return splitLiveReply(messages, live.id, {
+    id, role: 'user', steered: true, steerPending: true, createdAtMs: Date.now(),
+    blocks: [{ type: 'text', content }],
+  })
+}
+
+/** A steered message the turn did not take: it runs as a plain message instead. */
+export function dropPendingSteer(messages: ChatMessage[], content?: string): ChatMessage[] {
+  const index = messages.findIndex(candidate => candidate.steerPending && (content === undefined || messageText(candidate) === content))
+  return index < 0 ? messages : [...messages.slice(0, index), ...messages.slice(index + 1)]
+}
+
+function messageText(message: ChatMessage): string {
+  return message.blocks.map(block => block.type === 'text' ? block.content : '').join('')
+}
+
+function splitLiveReply(messages: ChatMessage[], assistantId: string, user: ChatMessage): ChatMessage[] {
   const index = messages.findIndex(candidate => candidate.id === assistantId)
   const now = Date.now()
-  const user: ChatMessage = {
-    id: uid(), role: 'user', steered: true, createdAtMs: message.created_at_ms ?? now,
-    blocks: [{ type: 'text', content: message.content }],
-  }
   if (index < 0) return [...messages, user]
   const live = messages[index]
   const before: ChatMessage[] = live.blocks.length > 0
@@ -531,7 +562,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
         hookMsgRef.current = null
         hookEventRef.current = null
         setBusyChat(chatName)
-        setMessages(prev => [...prev, {
+        setMessages(prev => [...dropPendingSteer(prev, message.display_content ?? message.content), {
           id: uid(), role: 'user', createdAtMs: startedAtMs,
           blocks: [{ type: 'text', content: message.display_content ?? message.content }],
         }])
@@ -759,11 +790,26 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
     return confirmation
   }, [chatName, streaming, backgroundBusy, handleUserInput, setStreamOwner])
 
-  // Runs a queued message now: the current reply stops and it goes ahead of waiting hooks.
+  // Sends a queued message into the running turn and shows it there at once.
   const steerQueued = useCallback(async (id: string) => {
     const name = chatNameRef.current
-    if (name) await steerQueuedMessage(name, id)
-  }, [])
+    if (!name) return
+    const item = queue.find(entry => entry.id === id && entry.kind === 'message')
+    const pendingId = uid()
+    if (item) {
+      setMessages(prev => applySteerRequest(prev, pendingId, item.content))
+      setQueueState(prev => prev.chat !== name ? prev : { chat: name, items: prev.items.filter(entry => entry.id !== id) })
+    }
+    try {
+      await steerQueuedMessage(name, id)
+    } catch (error) {
+      setMessages(prev => prev.filter(message => message.id !== pendingId))
+      void fetchQueue(name).then(items => {
+        if (chatNameRef.current === name) setQueueState({ chat: name, items })
+      }).catch(() => {})
+      throw error
+    }
+  }, [queue])
 
   // Takes back a queued message of the user's; returns its text for the composer.
   const takeBackQueued = useCallback(async (id: string) => {
