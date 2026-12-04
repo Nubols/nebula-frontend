@@ -35,7 +35,9 @@ export interface WordFadeClock {
   now?: number
 }
 
-const SKIPPED = new Set(['pre', 'code'])
+// Code blocks are left whole; inline code fades in as one unit, pill and all.
+const SKIPPED = new Set(['pre'])
+const isInlineCode = (node: HastNode): node is HastElement => node.type === 'element' && (node as HastElement).tagName === 'code'
 
 /** Schedules the fade starts of words new in this render. */
 export function scheduleNewWords(timeline: FadeTimeline, total: number, now: number): void {
@@ -79,6 +81,10 @@ export function rehypeWordFade(clock: WordFadeClock) {
       let probe = index
       let fading = false
       for (const child of node.children) {
+        if (isInlineCode(child)) {
+          if (countWords(child) && now - starts[probe++] < WORD_FADE_MS) fading = true
+          continue
+        }
         if (child.type !== 'text') { probe += countWords(child); continue }
         for (const word of (child as HastText).value.split(/\s+/)) {
           if (word && now - starts[probe++] < WORD_FADE_MS) fading = true
@@ -86,6 +92,12 @@ export function rehypeWordFade(clock: WordFadeClock) {
       }
       const children: HastNode[] = []
       for (const child of node.children) {
+        if (isInlineCode(child)) {
+          if (!countWords(child)) { children.push(child); continue }
+          const start = starts[index++]
+          children.push(fading ? fadingSpan(start, [child]) : child)
+          continue
+        }
         if (child.type !== 'text') {
           visit(child)
           children.push(child)
@@ -103,11 +115,7 @@ export function rehypeWordFade(clock: WordFadeClock) {
           const start = starts[index++]
           if (plain) children.push({ type: 'text', value: plain })
           plain = ''
-          children.push({
-            type: 'element', tagName: 'span',
-            properties: { className: ['stream-word'], dataFadeStart: start.toFixed(1) },
-            children: [{ type: 'text', value: part }],
-          })
+          children.push(fadingSpan(start, [{ type: 'text', value: part }]))
         }
         if (plain) children.push({ type: 'text', value: plain })
       }
@@ -136,7 +144,18 @@ export function startWordFade(element: HTMLElement): void {
   animation.startTime = Number(value)
 }
 
+function fadingSpan(start: number, children: HastNode[]): HastElement {
+  return { type: 'element', tagName: 'span', properties: { className: ['stream-word'], dataFadeStart: start.toFixed(1) }, children }
+}
+
+/** Words for the fade schedule: inline code counts as one, whatever it holds. */
 function countWords(node: HastNode): number {
+  if (isInlineCode(node)) return textOf(node).trim() ? 1 : 0
   if (node.type === 'text') return (node as HastText).value.split(/\s+/).filter(Boolean).length
   return 'children' in node && node.children ? node.children.reduce((total, child) => total + countWords(child), 0) : 0
+}
+
+function textOf(node: HastNode): string {
+  if (node.type === 'text') return (node as HastText).value
+  return 'children' in node && node.children ? node.children.map(textOf).join('') : ''
 }

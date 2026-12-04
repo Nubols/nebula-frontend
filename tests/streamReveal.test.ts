@@ -74,3 +74,20 @@ test('a word fade is pinned to its start and is not restarted by re-renders', ()
   startWordFade(element)
   expect(calls.map(call => call.startTime)).toEqual([250, 900])
 })
+
+test('inline code fades in as one unit; code blocks stay whole', () => {
+  const code = (value: string) => ({ type: 'element', tagName: 'code', children: [{ type: 'text', value }] })
+  const tree = { type: 'root', children: [
+    { type: 'element', tagName: 'p', children: [{ type: 'text', value: 'running the ' }, code('claude-sonnet-5-5 model'), { type: 'text', value: ' now' }] },
+    { type: 'element', tagName: 'pre', children: [code('a b c')] },
+  ] }
+  const timeline = createFadeTimeline()
+  rehypeWordFade({ timeline, now: 0 })()(tree as never)
+  // "running", "the", the inline code (one slot), "now", the code block (one slot).
+  expect(timeline.starts).toHaveLength(5)
+  const paragraph = tree.children[0].children as { tagName?: string; children?: { tagName?: string }[] }[]
+  const wrapped = paragraph.filter(child => child.tagName === 'span')
+  expect(wrapped).toHaveLength(4)
+  expect(wrapped[2].children?.[0].tagName).toBe('code')
+  expect(tree.children[1].children).toEqual([code('a b c')])
+})
