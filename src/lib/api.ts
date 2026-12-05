@@ -312,6 +312,8 @@ export interface ChatSession {
   description?: string
   has_hooks?: boolean
   hooks_paused?: boolean
+  /** When the chat was pinned; 0 or absent when it is not. */
+  pinned_at_ms?: number
   kind?: string
   parent_chat?: string | null
   purpose?: string
@@ -679,6 +681,30 @@ export async function cancelChat(chatName: string): Promise<void> {
     method: 'POST',
   })
   if (!response.ok) await successJson(response)
+}
+
+/** Sets the title lists show; the chat keeps its name. Returns the stored title. */
+export async function setChatTitle(chatName: string, title: string): Promise<string> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/title`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  })
+  if (!res.ok) throw new Error(`Failed to rename chat (${res.status})`)
+  const body = await res.json().catch(() => ({})) as { display_name?: string }
+  return body.display_name ?? title
+}
+
+/** Pins or unpins a chat; returns when it was pinned (0 when unpinned). */
+export async function setChatPinned(chatName: string, pinned: boolean): Promise<number> {
+  const res = await runtimeRequest(`/chat/${encodeURIComponent(chatName)}/pin`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinned }),
+  })
+  if (!res.ok) throw new Error(`Failed to ${pinned ? 'pin' : 'unpin'} chat (${res.status})`)
+  const body = await res.json().catch(() => ({})) as { pinned_at_ms?: number }
+  return body.pinned_at_ms ?? (pinned ? Date.now() : 0)
 }
 
 export async function setChatHooksPaused(chatName: string, paused: boolean): Promise<void> {

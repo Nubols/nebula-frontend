@@ -4,6 +4,8 @@ import {
   fetchChats,
   deleteChat,
   setChatHooksPaused,
+  setChatPinned,
+  setChatTitle,
   streamRunStatus,
   type ChatSession,
 } from '#nubols/lib/api'
@@ -138,5 +140,15 @@ export function useChats() {
     ))
   }, [])
 
-  return { chats, loading, refresh, remove, removeMany, add, toggleHooks }
+  const rename = useCallback(async (name: string, title: string) => {
+    const stored = await setChatTitle(name, title)
+    setChats(prev => prev.map(chat => chat.name === name ? { ...chat, display_name: stored } : chat))
+  }, [])
+
+  const pin = useCallback(async (name: string, pinned: boolean) => {
+    const at = await setChatPinned(name, pinned)
+    setChats(prev => prev.map(chat => chat.name === name ? { ...chat, pinned_at_ms: at } : chat))
+  }, [])
+
+  return { chats, loading, refresh, remove, removeMany, add, toggleHooks, rename, pin }
 }
