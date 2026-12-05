@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { applySteeredEvent, applySteerRequest, chatMessagesFromHistory, dropPendingSteer, type ChatMessage } from '../src/hooks/useChat'
+import { applyLiveContent, applySteeredEvent, applySteerRequest, chatMessagesFromHistory, dropPendingSteer, type ChatMessage } from '../src/hooks/useChat'
 
 test('a steered message splits the live reply and the reply keeps its id', () => {
   const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, createdAtMs: 1, blocks: [{ type: 'text', content: 'Working on it' }] }
@@ -46,4 +46,27 @@ test('Steer with no reply streaming waits for the turn, and an untaken steer is 
   const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, blocks: [] }
   const shown = applySteerRequest([user, live], 'pending', 'later')
   expect(dropPendingSteer(shown, 'later').map(message => message.id)).toEqual(['u', 'live'])
+})
+
+test('text that arrives before the turn takes a steer stays above the message', () => {
+  const user: ChatMessage = { id: 'u', role: 'user', blocks: [{ type: 'text', content: 'essay' }] }
+  const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, blocks: [{ type: 'text', content: 'Many people' }] }
+  let messages = applySteerRequest([user, live], 'pending', 'stop for a sec')
+  messages = applyLiveContent(messages, 'live', { type: 'text', content: ' report their best th' })
+  expect(messages[1].blocks).toEqual([{ type: 'text', content: 'Many people report their best th' }])
+  expect(messages[3]).toMatchObject({ id: 'live', blocks: [] })
+  messages = applySteeredEvent(messages, 'live', { role: 'user', content: 'stop for a sec', steered: true })
+  messages = applyLiveContent(messages, 'live', { type: 'text', content: 'Stopped.' })
+  expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+  expect(messages[1].blocks).toEqual([{ type: 'text', content: 'Many people report their best th' }])
+  expect(messages[3].blocks).toEqual([{ type: 'text', content: 'Stopped.' }])
+})
+
+test('a steer before any text leaves no blank bubble once confirmed', () => {
+  const user: ChatMessage = { id: 'u', role: 'user', blocks: [{ type: 'text', content: 'hi' }] }
+  const live: ChatMessage = { id: 'live', role: 'assistant', streaming: true, blocks: [] }
+  const shown = applySteerRequest([user, live], 'pending', 'wait')
+  expect(shown.map(message => message.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+  const confirmed = applySteeredEvent(shown, 'live', { role: 'user', content: 'wait', steered: true })
+  expect(confirmed.map(message => message.id)).toEqual(['u', 'pending', 'live'])
 })
