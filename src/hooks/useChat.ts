@@ -224,8 +224,12 @@ function applyContentEvent(blocks: ContentBlock[], event: SSEEvent): ContentBloc
 export function applySteeredEvent(messages: ChatMessage[], assistantId: string, message: import('#nubols/lib/api').Message): ChatMessage[] {
   // Already shown when the user pressed Steer: the turn confirms it.
   const shown = messages.findIndex(candidate => candidate.steerPending && messageText(candidate) === message.content)
-  if (shown >= 0) return messages.map((candidate, index) => index !== shown ? candidate
-    : { ...candidate, steerPending: undefined, createdAtMs: message.created_at_ms ?? candidate.createdAtMs })
+  if (shown >= 0) return messages.flatMap((candidate, index) => {
+    // The cut answer above it got no text after all: no blank bubble.
+    if (index === shown - 1 && candidate.role === 'assistant' && candidate.blocks.length === 0) return []
+    return index !== shown ? [candidate]
+      : [{ ...candidate, steerPending: undefined, createdAtMs: message.created_at_ms ?? candidate.createdAtMs }]
+  })
   return splitLiveReply(messages, assistantId, {
     id: uid(), role: 'user', steered: true, createdAtMs: message.created_at_ms ?? Date.now(),
     blocks: [{ type: 'text', content: message.content }],
@@ -241,25 +245,38 @@ export function applySteerRequest(messages: ChatMessage[], id: string, content: 
   return splitLiveReply(messages, live.id, {
     id, role: 'user', steered: true, steerPending: true, createdAtMs: Date.now(),
     blocks: [{ type: 'text', content }],
-  })
+  }, true)
 }
 
 /** A steered message the turn did not take: it runs as a plain message instead. */
 export function dropPendingSteer(messages: ChatMessage[], content?: string): ChatMessage[] {
   const index = messages.findIndex(candidate => candidate.steerPending && (content === undefined || messageText(candidate) === content))
-  return index < 0 ? messages : [...messages.slice(0, index), ...messages.slice(index + 1)]
+  if (index < 0) return messages
+  // The part of the reply kept above it goes too if nothing arrived there.
+  const emptyAbove = index > 0 && messages[index - 1].role === 'assistant' && messages[index - 1].blocks.length === 0
+  return [...messages.slice(0, emptyAbove ? index - 1 : index), ...messages.slice(index + 1)]
 }
 
 function messageText(message: ChatMessage): string {
   return message.blocks.map(block => block.type === 'text' ? block.content : '').join('')
 }
 
-function splitLiveReply(messages: ChatMessage[], assistantId: string, user: ChatMessage): ChatMessage[] {
+/** Streamed content for the live reply. Until the turn confirms a steered
+ *  message, what arrives still belongs to the answer being cut, above it. */
+export function applyLiveContent(messages: ChatMessage[], assistantId: string, event: SSEEvent): ChatMessage[] {
+  const index = messages.findIndex(candidate => candidate.id === assistantId)
+  if (index < 0) return messages
+  const target = index >= 2 && messages[index - 1].steerPending && messages[index - 2].role === 'assistant' ? index - 2 : index
+  return messages.map((message, position) => position !== target ? message
+    : { ...message, queued: false, blocks: applyContentEvent(message.blocks, event) })
+}
+
+function splitLiveReply(messages: ChatMessage[], assistantId: string, user: ChatMessage, keepAbove = false): ChatMessage[] {
   const index = messages.findIndex(candidate => candidate.id === assistantId)
   const now = Date.now()
   if (index < 0) return [...messages, user]
   const live = messages[index]
-  const before: ChatMessage[] = live.blocks.length > 0
+  const before: ChatMessage[] = live.blocks.length > 0 || keepAbove
     ? [{ ...live, id: uid(), streaming: false, pendingCommand: undefined, completedAtMs: now }]
     : []
   const continued: ChatMessage = { ...live, blocks: [], createdAtMs: now, completedAtMs: undefined }
@@ -496,9 +513,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
               if (event.type === 'command_result') onCommandResultRef.current?.(chatName, event.command)
               return
             }
-            setMessages(prev => prev.map(m =>
-              m.id !== assistantId ? m : { ...m, blocks: applyContentEvent(m.blocks, event) }
-            ))
+            setMessages(prev => applyLiveContent(prev, assistantId, event))
           },
           () => { // onDone
             if (cancelled || chatNameRef.current !== chatName) return
@@ -623,7 +638,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
         setMessages(prev => [...prev, { id, role: 'assistant', blocks: [], streaming: true }])
       }
       const id = hookMsgRef.current
-      setMessages(prev => prev.map(m => m.id !== id ? m : { ...m, queued: false, blocks: applyContentEvent(m.blocks, event as SSEEvent) }))
+      setMessages(prev => applyLiveContent(prev, id, event as SSEEvent))
     }, () => {
       const id = hookMsgRef.current
       const eventId = hookEventRef.current
@@ -737,10 +752,7 @@ export function useChat(chatName: string | null, activeRun: RunInfo | null = nul
           return
         }
 
-        setMessages(prev => prev.map(m => {
-          if (m.id !== assistantId) return m
-          return { ...m, blocks: applyContentEvent(m.blocks, event) }
-        }))
+        setMessages(prev => applyLiveContent(prev, assistantId, event))
       },
       () => {
         if (chatNameRef.current !== name) return  // switched away — don't touch state
