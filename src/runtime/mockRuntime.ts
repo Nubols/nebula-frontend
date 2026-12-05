@@ -568,6 +568,22 @@ export function createMockRuntimeTransport(mode: MockRuntimePreviewMode = 'works
       })
     }
 
+    const titleMatch = route.match(/^\/chat\/([^/]+)\/title$/)
+    if (titleMatch && method === 'PUT') {
+      const title = String(JSON.parse(String(init?.body ?? '{}')).title ?? '').replace(/\s+/g, ' ').trim()
+      if (!title) return json({ error: 'the title is empty' }, { status: 400 })
+      const chat = chats.find(item => item.name === decodeURIComponent(titleMatch[1]))
+      if (chat) chat.display_name = title
+      return json({ ok: true, display_name: title })
+    }
+    const pinMatch = route.match(/^\/chat\/([^/]+)\/pin$/)
+    if (pinMatch && method === 'PUT') {
+      const pinned = Boolean(JSON.parse(String(init?.body ?? '{}')).pinned)
+      const chat = chats.find(item => item.name === decodeURIComponent(pinMatch[1]))
+      if (chat) chat.pinned_at_ms = pinned ? Date.now() : 0
+      return json({ ok: true, pinned_at_ms: chat?.pinned_at_ms ?? 0 })
+    }
+
     if (route.startsWith('/chat/') && method !== 'GET') {
       const chat = decodeURIComponent(route.split('/')[2] ?? previewChat)
       return json(sessionFor(chat))

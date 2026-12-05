@@ -1,10 +1,10 @@
-import { HoverMenu } from '#nubols/components/ui/hover-menu'
+import { HoverMenu, type HoverMenuItem } from '#nubols/components/ui/hover-menu'
 import { projectGroups } from '#nubols/lib/projectGroups'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Blocks, Bot, Search, Settings, SquarePen,
-  Folder, FolderOpen, Menu, PanelLeft, Trash2,
+  Folder, FolderOpen, Menu, MoreHorizontal, PanelLeft, Pencil, Pin, PinOff, Trash2,
 } from 'lucide-react'
 import { cn } from '#nubols/lib/utils'
 import { displayChatTitle } from '#nubols/lib/chatTitle'
@@ -27,6 +27,10 @@ interface Props {
   onDelete: (name: string) => Promise<void>
   onDeleteProject: (names: string[]) => Promise<void>
   onToggleHooks: (name: string, paused: boolean) => Promise<void>
+  /** Sets a chat's title; the row menu shows Rename only when provided. */
+  onRename?: (name: string, title: string) => Promise<void>
+  /** Pins or unpins a chat; the row menu shows Pin only when provided. */
+  onPin?: (name: string, pinned: boolean) => Promise<void>
   activeView: 'sessions' | 'agents' | 'connections' | 'search' | null
   onAgents: () => void
   onConnections: () => void
@@ -67,7 +71,7 @@ function clampSidebarWidth(width: number): number {
 }
 
 
-export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, onDelete, onDeleteProject, onToggleHooks, activeView, onAgents, onConnections, onSearch, onSettings, brandLabel, identityLabel, identityInitial, identityMenuItems = [], onBrandSelect, externalNavigation, initialDeleteChat = null, overShader }: Props) {
+export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, onDelete, onDeleteProject, onToggleHooks, onRename, onPin, activeView, onAgents, onConnections, onSearch, onSettings, brandLabel, identityLabel, identityInitial, identityMenuItems = [], onBrandSelect, externalNavigation, initialDeleteChat = null, overShader }: Props) {
   const [mobile, setMobile] = useState(isMobileSidebar)
   const [collapsed, setCollapsed] = useState(isMobileSidebar)
   // The icon rail is a desktop layout; a phone drawer always shows its full content.
@@ -550,6 +554,8 @@ export function Sidebar({ chats, activeChat, onSelect, onNew, onNewInProject, on
                                 onSelect={() => selectFromSidebar(() => onSelect(chat.name))}
                                 onDelete={() => onDelete(chat.name)}
                                 onToggleHooks={() => onToggleHooks(chat.name, !chat.hooks_paused)}
+                                onRename={onRename && (title => onRename(chat.name, title))}
+                                onPin={onPin && (pinned => onPin(chat.name, pinned))}
                               />
                             </motion.div>
                           ))}
@@ -794,7 +800,7 @@ function RunIndicator({ chat, onSelect }: { chat: ChatSession; onSelect: () => v
     : chat.run.status === 'cancelling' ? 'Stopping' : 'Thinking'
 
   return (
-    <span className="relative mr-2 h-5 w-[13px] shrink-0">
+    <span className="relative ml-1.5 h-5 w-[13px] shrink-0">
       <Tooltip>
         <TooltipTrigger asChild>
           <IconButton
@@ -828,7 +834,7 @@ function HookIndicator({ chat, onToggleHooks }: {
   const label = chat.hooks_paused ? 'Enable hooks' : 'Stop hooks'
 
   return (
-    <span className="relative mr-2 h-5 w-[13px] shrink-0">
+    <span className="relative ml-1.5 h-5 w-[13px] shrink-0">
       <Tooltip>
         <TooltipTrigger asChild>
           <IconButton
@@ -853,7 +859,7 @@ function HookIndicator({ chat, onToggleHooks }: {
 }
 
 function SessionItem({
-  chat, treeGuides = [], active, grouped = false, initialConfirmOpen, onSelect, onDelete, onToggleHooks,
+  chat, treeGuides = [], active, grouped = false, initialConfirmOpen, onSelect, onDelete, onToggleHooks, onRename, onPin,
 }: {
   chat: ChatSession
   treeGuides?: boolean[]
@@ -863,100 +869,208 @@ function SessionItem({
   onSelect: () => void
   onDelete: () => Promise<void>
   onToggleHooks: () => Promise<void>
+  onRename?: (title: string) => Promise<void>
+  onPin?: (pinned: boolean) => Promise<void>
 }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(initialConfirmOpen)
+  const [renaming, setRenaming] = useState(false)
   const label = chat.agent?.toLowerCase() === 'default' ? '' : (chat.agent ?? '')
   const isSubagent = chat.kind === 'subagent'
+  const pinned = (chat.pinned_at_ms ?? 0) > 0
   const displayName = isGeneratedChatName(chat.name)
     ? (chat.display_name ?? 'New chat')
     : (chat.display_name ?? chat.name)
+  const open = menuOpen || confirmOpen
+
+  const menuItems: HoverMenuItem[] = [
+    ...(onPin && (chat.depth ?? 0) === 0 ? [{
+      label: pinned ? 'Unpin' : 'Pin',
+      icon: pinned ? <PinOff size={14} /> : <Pin size={14} />,
+      onSelect: () => { void onPin(!pinned).catch(() => {}) },
+    }] : []),
+    ...(onRename ? [{
+      label: 'Rename',
+      icon: <Pencil size={14} />,
+      onSelect: () => setRenaming(true),
+    }] : []),
+    {
+      label: 'Delete',
+      icon: <Trash2 size={14} />,
+      tone: 'danger' as const,
+      separated: Boolean(onPin || onRename),
+      onSelect: () => setConfirmOpen(true),
+    },
+  ]
 
   return (
     <div
-      onClick={onSelect}
+      onClick={renaming ? undefined : onSelect}
       className={cn(
-        'session-row group flex items-center w-full h-9 rounded-xl transition-colors duration-150 cursor-pointer',
+        'session-row group flex items-center w-full h-9 rounded-xl transition-colors duration-150',
+        renaming ? 'cursor-text' : 'cursor-pointer',
         grouped ? 'pl-2.5 pr-2' : 'px-3',
-        active
+        active || open || renaming
           ? 'bg-white/[0.06] text-white'
           : 'text-white/55 hover:text-white/90 hover:bg-white/[0.06]',
       )}
     >
       <span className="flex min-w-0 flex-1 items-center text-left">
-        {chat.run
-          ? <RunIndicator chat={chat} onSelect={onSelect} />
-          : chat.has_hooks
-            ? <HookIndicator chat={chat} onToggleHooks={onToggleHooks} />
-            : <span aria-hidden="true" className="mr-2 h-5 w-[13px] shrink-0" />}
         {(chat.depth ?? 0) > 0 && (
           <TreeConnector depth={chat.depth ?? 0} last={Boolean(chat.last_child)} guides={treeGuides} />
         )}
-        <SessionName name={displayName} isSubagent={isSubagent} />
+        {renaming && onRename
+          ? <RenameField
+              initial={displayChatTitle(displayName)}
+              onDone={async title => {
+                if (title && title !== displayChatTitle(displayName)) await onRename(title)
+                setRenaming(false)
+              }}
+              onCancel={() => setRenaming(false)}
+            />
+          : <SessionName name={displayName} isSubagent={isSubagent} />}
       </span>
-      {label && (
+      {label && !renaming && (
         <span className={cn(
           'text-[11px] text-white/30 ml-2 flex-shrink-0 group-hover:hidden',
-          confirmOpen && 'hidden',
+          open && 'hidden',
         )}>
           {formatChatName(label)}
         </span>
       )}
-      <span className={cn(
-        'ml-0 flex w-0 shrink-0 overflow-hidden opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-2 group-hover:w-5 group-hover:opacity-100',
-        confirmOpen && 'ml-2 w-5 opacity-100',
-      )}>
-        <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <PopoverTrigger asChild>
-                <IconButton
-                  label="Delete session"
-                  variant="ghost"
-                  size="compact"
-                  onClick={e => { e.stopPropagation(); setConfirmOpen(true) }}
-                  className="group/delete h-5 w-5 p-0 text-white/35 hover:bg-[var(--color-status-danger-surface-muted)] hover:text-[var(--color-status-danger)]"
-                >
-                  <Trash2 size={12} className="transition-colors duration-150 group-hover/delete:text-[var(--color-status-danger)]" />
-                </IconButton>
-              </PopoverTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Delete session</TooltipContent>
-          </Tooltip>
-          <PopoverContent side="right" align="center" sideOffset={8} className="w-44 min-w-0" onOpenAutoFocus={e => e.preventDefault()}>
-            <div className="space-y-3 px-1 py-0.5">
-              <div>
-                <p className="text-[12px] font-semibold text-white/90">Delete session?</p>
-                <p className="text-[11px] text-white/45 mt-1 leading-relaxed">
-                  Removes the chat history and its agent config link.
-                  The agent definition itself is not affected.
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="ghost"
-                  size="compact"
-                  onClick={e => { e.stopPropagation(); setConfirmOpen(false) }}
-                  className="h-7 flex-1 pt-0.5 text-[11px]"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  size="compact"
-                  onClick={e => {
-                    e.stopPropagation()
-                    setConfirmOpen(false)
-                    void onDelete().catch(() => setConfirmOpen(true))
-                  }}
-                  className="h-7 flex-1 bg-[var(--color-status-danger-surface)] pt-0.5 text-[11px]"
-                >
-                  Delete
-                </Button>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
-      </span>
+      {chat.run
+        ? <RunIndicator chat={chat} onSelect={onSelect} />
+        : chat.has_hooks
+          ? <HookIndicator chat={chat} onToggleHooks={onToggleHooks} />
+          : null}
+      {pinned && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="ml-1.5 flex h-5 w-[13px] shrink-0 items-center justify-center text-white/40" aria-label="Pinned">
+              <Pin size={11} />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>Pinned</TooltipContent>
+        </Tooltip>
+      )}
+      {!renaming && (
+        <span className={cn(
+          'ml-0 flex w-0 shrink-0 overflow-hidden opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-1.5 group-hover:w-5 group-hover:opacity-100',
+          open && 'ml-1.5 w-5 opacity-100',
+        )}>
+          <Popover
+            open={open}
+            onOpenChange={next => {
+              if (!next) { setMenuOpen(false); setConfirmOpen(false) }
+            }}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <PopoverTrigger asChild>
+                  <IconButton
+                    label="Chat options"
+                    variant="ghost"
+                    size="compact"
+                    onClick={e => { e.stopPropagation(); setConfirmOpen(false); setMenuOpen(value => !value) }}
+                    className="h-5 w-5 p-0 text-white/45 hover:bg-white/[0.08] hover:text-white/90"
+                  >
+                    <MoreHorizontal size={14} />
+                  </IconButton>
+                </PopoverTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Chat options</TooltipContent>
+            </Tooltip>
+            <PopoverContent
+              side="right"
+              align="start"
+              sideOffset={8}
+              className={cn('min-w-0', confirmOpen ? 'w-44' : 'w-44 p-1.5')}
+              onOpenAutoFocus={e => e.preventDefault()}
+              onClick={e => e.stopPropagation()}
+            >
+              {confirmOpen ? (
+                <div className="space-y-3 px-1 py-0.5">
+                  <div>
+                    <p className="text-[12px] font-semibold text-white/90">Delete session?</p>
+                    <p className="text-[11px] text-white/45 mt-1 leading-relaxed">
+                      Removes the chat history and its agent config link.
+                      The agent definition itself is not affected.
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="ghost"
+                      size="compact"
+                      onClick={e => { e.stopPropagation(); setConfirmOpen(false) }}
+                      className="h-7 flex-1 pt-0.5 text-[11px]"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="compact"
+                      onClick={e => {
+                        e.stopPropagation()
+                        setConfirmOpen(false)
+                        void onDelete().catch(() => setConfirmOpen(true))
+                      }}
+                      className="h-7 flex-1 bg-[var(--color-status-danger-surface)] pt-0.5 text-[11px]"
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <HoverMenu items={menuItems} onDone={() => setMenuOpen(false)} />
+              )}
+            </PopoverContent>
+          </Popover>
+        </span>
+      )}
     </div>
+  )
+}
+
+/** Edits a chat's title in place: Enter or leaving the field saves, Escape cancels. */
+function RenameField({ initial, onDone, onCancel }: {
+  initial: string
+  onDone: (title: string) => Promise<void>
+  onCancel: () => void
+}) {
+  const [value, setValue] = useState(initial)
+  const [saving, setSaving] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const finished = useRef(false)
+  useEffect(() => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+  const save = () => {
+    if (finished.current) return
+    finished.current = true
+    setSaving(true)
+    void onDone(value.trim()).catch(() => {
+      finished.current = false
+      setSaving(false)
+      inputRef.current?.focus()
+    })
+  }
+  return (
+    <input
+      ref={inputRef}
+      value={value}
+      disabled={saving}
+      maxLength={120}
+      aria-label="Chat title"
+      onChange={event => setValue(event.target.value)}
+      onClick={event => event.stopPropagation()}
+      onKeyDown={event => {
+        event.stopPropagation()
+        if (event.key === 'Enter') save()
+        if (event.key === 'Escape') { finished.current = true; onCancel() }
+      }}
+      onBlur={save}
+      className="h-6 min-w-0 flex-1 rounded-md border border-white/15 bg-white/[0.04] px-1.5 text-[13px] text-white outline-none focus:border-white/30"
+    />
   )
 }

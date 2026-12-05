@@ -123,7 +123,7 @@ export function HoverMenu({ items, onDone, className, flyoutAlign = 'top' }: {
                     ),
                 )}
               >
-                {item.icon && <span className="flex size-5 shrink-0 items-center justify-center text-[var(--color-text-muted)]">{item.icon}</span>}
+                {item.icon && <span className={cn('flex size-5 shrink-0 items-center justify-center', item.tone === 'danger' ? 'text-current' : 'text-[var(--color-text-muted)]')}>{item.icon}</span>}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {item.detail && <span className="shrink-0 text-[11px] text-[var(--color-text-disabled)]">{item.detail}</span>}
                 {item.active && <Check size={13} aria-label="Current" className="shrink-0 text-[var(--color-text-secondary)]" />}

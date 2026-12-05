@@ -179,7 +179,7 @@ export default function WorkspaceApp({
   })
   const [welcomeOpen, setWelcomeOpen] = useState(() => enableWelcome && !profile.welcomeComplete)
 
-  const { chats, refresh: refreshChats, remove, removeMany, add, toggleHooks } = useChats()
+  const { chats, refresh: refreshChats, remove, removeMany, add, toggleHooks, rename: renameChat, pin: pinChat } = useChats()
   const [activeChat, setActiveChat]       = useState<string | null>(initialChat)
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null)
   const [sessionSecurityMode, setSecurityMode]   = useState<SecurityMode>('default')
@@ -706,6 +706,8 @@ export default function WorkspaceApp({
           onDelete={handleDelete}
           onDeleteProject={handleDeleteProject}
           onToggleHooks={toggleHooks}
+          onRename={renameChat}
+          onPin={pinChat}
           activeView={activeExternalView === null ? activeView : null}
           onAgents={handleShowAgents}
           onConnections={handleShowConnections}
